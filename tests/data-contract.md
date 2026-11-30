@@ -394,7 +394,9 @@ site id. Stable error codes: `empty_query`, `bad_source`, `upstream_error`,
   gives the id/page, the `<h3>` anchor text is the title, the first
   `torrent-result-meta` block holds category (after `fa-file`), size (after
   `fa-download`) and date (`M/D/YYYY` after `fa-calendar`), and the swarm block
-  holds `seeders`/`leechers` numbers. The magnet is in
+  holds `seeders`/`leechers` numbers; recent markup nests each count in a
+  `<span data-swarm-field="seeders|leechers">N</span>`, so accept that
+  attribute first and fall back to the older `font-medium` text. The magnet is in
   `href="magnet:…"` (HTML-escaped: `&amp;` and `&#x3D;`); unescape it and drop
   rows whose magnet is missing. Keep categories matching `movie|tv|anime|video`
   and drop music/games/apps/other.
@@ -416,10 +418,10 @@ tabs and infinite scroll.
 | `category` | no | must belong to that source's list (below); defaults to the first category |
 | `page` | no | integer `1`–`10`, defaults to `1` |
 | `lang` | no | `zh`/`en`; TMDB maps it to `language`, other providers ignore it |
-| `sort` | no | douban only: `default` (feed order), `rating`, `votes`, `year` |
-| `decade` | no | douban only: `all`, `2020s`, `2010s`, `2000s`, `1990s`, `older` |
-| `minRating` | no | douban only: integer `0`, `7`, `8`, `9` |
-| `kind` | no | douban only: `all`, `movie`, `tv` |
+| `sort` | no | `douban`/`tmdb`: `default`, `rating`, `votes`, `year` |
+| `decade` | no | `douban`/`tmdb`: `all`, `2020s`, `2010s`, `2000s`, `1990s`, `older` |
+| `minRating` | no | `douban`/`tmdb`: integer `0`, `7`, `8`, `9` |
+| `kind` | no | `douban`/`tmdb`: `all`, `movie`, `tv` |
 
 Category lists:
 
@@ -1102,8 +1104,8 @@ sort/filter view. The two chart tabs are not affected.
 - `minRating`: `0` (no minimum), `7`, `8` or `9`.
 - `kind`: `all`, `movie` or `tv`. The UI shows this choice only on `popular`,
   but the API accepts it on all three browse categories.
-- The parameters are interpreted only when `source=douban`. Other sources
-  ignore them.
+- At v1.22 the parameters are interpreted only when `source=douban`; v1.23
+  extends them to `source=tmdb`. Other sources ignore them.
 - A default view keeps the efficient upstream paged path. Any non-default sort
   or filter makes the Host read one large recommendation pool per category
   (200 rows per feed; `popular` interleaves 200 movie + 200 TV rows; cached five
@@ -1118,3 +1120,33 @@ sort/filter view. The two chart tabs are not affected.
 - The client sends filters with `sort`, `decade`, `minRating` and `kind`; it
   does not cache filtered pages, so changing a filter fetches a fresh view.
 - `tests/browse-smoke.mjs` covers filtering, sorting and parameter validation.
+
+## v1.23 — TMDB browse filters and sorting
+
+The three TMDB browse tabs (`trending`, `movie`, `tv`) accept the same
+sort/filter view as v1.22. Chart tabs remain client-only and are not affected.
+
+- `sort`, `decade`, `minRating` and `kind` use the same allowed values and
+  defaults as v1.22. Invalid values are `400 bad_filter`; the parameters are
+  interpreted only for `source=tmdb`.
+- `movie` and `tv`: an active sort/filter calls TMDB `/discover` instead of the
+  popular endpoint. `sort_by` maps `default` to `popularity.desc`, `rating` to
+  `vote_average.desc`, `votes` to `vote_count.desc`, and `year` to
+  `primary_release_date.desc` (movie) or `first_air_date.desc` (TV).
+- A decade adds `primary_release_date.gte/lte` (movie) or
+  `first_air_date.gte/lte` (TV); `minRating` adds `vote_average.gte`.
+  `vote_count.gte=200` accompanies rating sort, 50 accompanies default/year
+  sort, and votes sort uses no vote-count floor.
+- `trending`: the chart endpoint has no discover equivalent, so an active
+  sort/filter reads a local 200-row pool (ten 20-row `trending/all/week` pages,
+  cached five minutes per language), filters by kind/decade/rating, sorts, and
+  slices the requested page. A failed page keeps the pages that loaded; only a
+  total failure is a provider error.
+- The unfiltered path is unchanged: `trending` still pages the chart endpoint
+  and `movie`/`tv` still page the popular endpoints.
+- `kind` is meaningful for `trending` (mixed movies/TV); on `movie`/`tv` the
+  category fixes the media type and the value is ignored.
+- The client shows controls on all three TMDB tabs; the kind row appears only
+  on `trending`. Filtered pages are not cached.
+- `tests/browse-smoke.mjs` covers TMDB discover parameters, duplicate-free
+  trending pooling, local filters/sorts and `bad_filter` for both sources.

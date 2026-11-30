@@ -377,6 +377,39 @@ const channelFilteredHtml = renderState('channel (filtered)', `{ source: 'all', 
 ])
 assert.ok(channelFilteredHtml.includes('aria-pressed="true"'), 'filtered view marks the selected sort')
 
+const TMDB_CHANNEL = {
+  source: 'tmdb',
+  category: 'movie',
+  categories: ['trending', 'movie', 'tv'],
+  status: 'done',
+  items: [ITEMS[0], ITEMS[1]],
+  failure: null,
+  page: 1,
+  hasMore: true,
+}
+const tmdbChannelHtml = renderState('channel (tmdb)', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: ${JSON.stringify(TMDB_CHANNEL)}, channels: {} }`, [
+  ['data-view="channel"', 'channel view'],
+  ['TMDB · 电影', 'TMDB channel heading'],
+  ['class="mw-tabs"', 'TMDB category tabs'],
+  ['class="mw-browse-controls"', 'TMDB browse filter controls'],
+  ['class="mw-browse-tools"', 'TMDB sort/filter toolbar'],
+  ['综合', 'TMDB default sort chip'],
+  ['筛选', 'TMDB filter toggle'],
+])
+assert.ok(tmdbChannelHtml.includes('aria-label="TMDB · 电影"'), 'TMDB channel keeps its aria label')
+
+const TMDB_TRENDING = {
+  ...TMDB_CHANNEL,
+  category: 'trending',
+  categories: ['trending', 'movie', 'tv'],
+}
+const tmdbTrendingHtml = renderState('channel (tmdb trending)', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: ${JSON.stringify(TMDB_TRENDING)}, channels: {} }`, [
+  ['TMDB · 本周趋势', 'TMDB trending heading'],
+  ['class="mw-browse-controls"', 'TMDB trending filter controls'],
+  ['class="mw-browse-tools"', 'TMDB trending toolbar'],
+])
+assert.ok(tmdbTrendingHtml.includes('筛选'), 'TMDB trending keeps the filter toggle')
+
 const LISTS = {
   status: 'done',
   charts: [

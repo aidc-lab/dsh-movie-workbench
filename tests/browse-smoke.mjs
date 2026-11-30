@@ -1,5 +1,5 @@
 /**
- * Offline test for the Douban browse filter/sort contract (v1.22).
+ * Offline test for the Douban/TMDB browse filter/sort contract (v1.22–v1.23).
  *
  * Run via `make smoke` or `node tests/browse-smoke.mjs`.
  */
@@ -11,6 +11,7 @@ import {
   sortDoubanRows,
 } from '../lib/providers/douban.js'
 import { parseDoubanBrowseFilters } from '../lib/host/params.js'
+import { browseTmdb } from '../lib/providers/tmdb.js'
 import { createHandler } from '../lib/host.js'
 
 const tests = []
@@ -69,6 +70,128 @@ const byYear = sortDoubanRows(ROWS, 'year')
 check('year sort', byYear[0].id === 'recent-low' && byYear[byYear.length - 1].id === 'old')
 check('default sort preserves order', sortDoubanRows(ROWS, 'default')[0].id === 'classic')
 
+
+// TMDB discover and trending pool: the real provider path with a fake fetch.
+const savedFetch = globalThis.fetch
+try {
+  let tmdbCalls = []
+  const discoverItem = {
+    id: 101,
+    media_type: 'movie',
+    title: 'Discover Movie',
+    release_date: '2021-05-01',
+    vote_average: 8.6,
+    vote_count: 420,
+  }
+  globalThis.fetch = async (url) => {
+    tmdbCalls.push(String(url))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ results: [discoverItem], total_pages: 3 }),
+      body: null,
+      headers: new Headers(),
+    }
+  }
+  const discover = await browseTmdb({
+    category: 'movie',
+    page: 1,
+    lang: 'zh-CN',
+    credential: { kind: 'v3', value: 'test-key' },
+    pageSize: 20,
+    timeoutMs: 1000,
+    filters: { sort: 'rating', decade: '2020s', minRating: 8, kind: 'all' },
+  })
+  const discoverUrl = new URL(tmdbCalls[0])
+  check('tmdb discover uses rating sort and pool filters',
+    discoverUrl.pathname.endsWith('/discover/movie')
+      && discoverUrl.searchParams.get('sort_by') === 'vote_average.desc'
+      && discoverUrl.searchParams.get('vote_count.gte') === '200'
+      && discoverUrl.searchParams.get('vote_average.gte') === '8'
+      && discoverUrl.searchParams.get('primary_release_date.gte') === '2020-01-01'
+      && discoverUrl.searchParams.get('primary_release_date.lte') === '2029-12-31',
+    discoverUrl.search)
+  check('tmdb discover keeps page metadata', discover.items.length === 1 && discover.hasMore === true)
+
+  tmdbCalls = []
+  await browseTmdb({
+    category: 'trending', page: 2, lang: 'zh-CN', credential: { kind: 'v3', value: 'test-key' },
+    pageSize: 20, timeoutMs: 1000,
+  })
+  const trendingPlainUrl = new URL(tmdbCalls[0])
+  check('tmdb unfiltered trending keeps one page request',
+    tmdbCalls.length === 1 && trendingPlainUrl.pathname.endsWith('/trending/all/week')
+      && trendingPlainUrl.searchParams.get('page') === '2',
+    trendingPlainUrl.search)
+
+  tmdbCalls = []
+  await browseTmdb({
+    category: 'tv',
+    page: 1,
+    lang: 'zh-CN',
+    credential: { kind: 'v3', value: 'test-key' },
+    pageSize: 20,
+    timeoutMs: 1000,
+    filters: { sort: 'year', decade: '1990s', minRating: 0, kind: 'all' },
+  })
+  const tvUrl = new URL(tmdbCalls[0])
+  check('tmdb tv discover uses first-air dates',
+    tvUrl.pathname.endsWith('/discover/tv')
+      && tvUrl.searchParams.get('sort_by') === 'first_air_date.desc'
+      && tvUrl.searchParams.get('first_air_date.gte') === '1990-01-01'
+      && tvUrl.searchParams.get('first_air_date.lte') === '1999-12-31',
+    tvUrl.search)
+
+  tmdbCalls = []
+  globalThis.fetch = async (url) => {
+    const page = Number(new URL(url).searchParams.get('page'))
+    tmdbCalls.push(String(url))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        results: [
+          {
+            id: page * 10,
+            media_type: 'movie',
+            title: 'Movie ' + page,
+            release_date: page === 1 ? '2021-01-01' : '2001-01-01',
+            vote_average: page === 1 ? 8.8 : 9.2,
+            vote_count: page * 100,
+          },
+          {
+            id: page * 10 + 1,
+            media_type: 'tv',
+            name: 'TV ' + page,
+            first_air_date: '2022-01-01',
+            vote_average: 8.1,
+            vote_count: 100,
+          },
+        ],
+        total_pages: 10,
+      }),
+      body: null,
+      headers: new Headers(),
+    }
+  }
+  const trending = await browseTmdb({
+    category: 'trending',
+    page: 1,
+    lang: 'zh-CN-trending-test',
+    credential: { kind: 'v3', value: 'test-key' },
+    pageSize: 20,
+    timeoutMs: 1000,
+    filters: { sort: 'rating', decade: '2020s', minRating: 8, kind: 'movie' },
+  })
+  check('tmdb trending filters a 200-row pool', tmdbCalls.length === 10
+    && tmdbCalls.every(url => new URL(url).pathname.endsWith('/trending/all/week')),
+  String(tmdbCalls.length))
+  check('tmdb trending applies kind/decade/rating', trending.items.length === 1
+    && trending.items[0].id === '10' && trending.items[0].kind === 'movie', JSON.stringify(trending.items))
+} finally {
+  globalThis.fetch = savedFetch
+}
+
 async function startServer(handler) {
   const server = http.createServer((req, res) => void handler(req, res))
   await new Promise((resolve, reject) => {
@@ -104,6 +227,10 @@ try {
   const badBody = await bad.json()
   check('browse bad_filter 400', bad.status === 400 && badBody.code === 'bad_filter', JSON.stringify(badBody))
 
+  const badTmdb = await localFetch(`${origin}/movie-workbench/api/browse?source=tmdb&sort=bogus`)
+  const badTmdbBody = await badTmdb.json()
+  check('tmdb browse bad_filter 400', badTmdb.status === 400 && badTmdbBody.code === 'bad_filter', JSON.stringify(badTmdbBody))
+
   seenUrls.length = 0
   const good = await localFetch(`${origin}/movie-workbench/api/browse?source=douban&category=popular&sort=rating&decade=2020s&minRating=8&kind=movie`)
   const goodBody = await good.json()
@@ -111,6 +238,15 @@ try {
   check('filtered browse uses the 200-row pool', seenUrls.length === 2
     && seenUrls.every(url => new URL(url).searchParams.get('count') === '200'),
   seenUrls.map(url => url.split('?')[1] || url).join(' | '))
+
+  seenUrls.length = 0
+  const tmdbGood = await localFetch(`${origin}/movie-workbench/api/browse?source=tmdb&category=movie&sort=rating&decade=2020s`, {
+    headers: { 'x-mw-tmdb-key': 'test-key' },
+  })
+  const tmdbGoodBody = await tmdbGood.json()
+  check('tmdb filtered browse 200', tmdbGood.status === 200 && tmdbGoodBody.ok === true
+    && seenUrls.length === 1 && new URL(seenUrls[0]).pathname.endsWith('/discover/movie'),
+  seenUrls.map(url => url.split('?')[0]).join(' | '))
 } finally {
   globalThis.fetch = originalFetch
   await stopServer(server)

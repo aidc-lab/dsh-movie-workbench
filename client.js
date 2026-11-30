@@ -54,8 +54,9 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    /* Douban browse sort/filter view (contract v1.22). Filters are sent to the
-       Host only for the three Douban browse tabs; chart tabs keep their own UI. */
+    /* Douban/TMDB browse sort/filter view (contract v1.22–v1.23). Filters are
+       sent to the Host only for the three browse tabs of those sources; chart
+       tabs keep their own UI. */
     const DEFAULT_BROWSE_FILTERS = { sort: 'default', decade: 'all', minRating: 0, kind: 'all' }
     const BROWSE_SORTS = ['default', 'rating', 'votes', 'year']
     const BROWSE_DECADES = ['all', '2020s', '2010s', '2000s', '1990s', 'older']
@@ -1609,12 +1610,15 @@ window.__ModuleLoader__.load({
       )
     }
 
-    /** Sort chips and inline filters for the three Douban browse tabs. */
+    /** Sort chips and inline filters for Douban and TMDB browse tabs. */
     function BrowseFilters(props) {
       const t = props.t
       const filters = normalizeBrowseFilters(props.filters)
       const [open, setOpen] = useState(false)
       const count = browseFilterCount(filters)
+      const showKind = props.source === 'douban'
+        ? props.category === 'popular'
+        : (props.source === 'tmdb' && props.category === 'trending')
 
       useEffect(() => {
         setOpen(false)
@@ -1693,7 +1697,7 @@ window.__ModuleLoader__.load({
               filters.minRating === rating,
               () => setFilters({ minRating: rating }),
             ))),
-            props.category === 'popular'
+            showKind
               ? group(t('browse.kind'), BROWSE_KINDS.map(kind => choice(
                 t('browse.kind.' + kind),
                 filters.kind === kind,
@@ -1722,7 +1726,7 @@ window.__ModuleLoader__.load({
       const listsKind = listsKindFor(activeCategory)
       const listsActive = Boolean(listsKind)
       const filters = normalizeBrowseFilters(state.filters)
-      const filterable = source === 'douban' && !listsActive
+      const filterable = (source === 'douban' || source === 'tmdb') && !listsActive
       const backRef = useRef(null)
       const sentinelRef = useRef(null)
 
@@ -1861,6 +1865,7 @@ window.__ModuleLoader__.load({
         filterable
           ? h(BrowseFilters, {
             t: t,
+            source: source,
             filters: filters,
             category: activeCategory,
             onChange: props.onChangeFilters,
@@ -4384,7 +4389,7 @@ window.__ModuleLoader__.load({
         const filters = normalizeBrowseFilters(
           filterView || (append && channelRef.current ? channelRef.current.filters : DEFAULT_BROWSE_FILTERS),
         )
-        const filtered = channelSource === 'douban'
+        const filtered = (channelSource === 'douban' || channelSource === 'tmdb')
           && !listsKindFor(activeCategory)
           && browseFiltersActive(filters)
         const cacheable = !filtered
@@ -4891,7 +4896,7 @@ window.__ModuleLoader__.load({
         void loadChannel(channel.source, channel.category, 1, filters)
       }
 
-      /** Apply a Douban sort/filter change to the open browse tab. */
+      /** Apply a sort/filter change to the open browse tab. */
       function changeChannelFilters(next) {
         if (!channel || listsKindFor(channel.category)) return
         const filters = normalizeBrowseFilters(next)
