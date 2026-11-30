@@ -36,8 +36,8 @@ function card(title, id = '0123456789abcdef01234567', seeders = 12) {
       <i class="fa fa-file"></i><span>Movies</span>
       <i class="fa fa-download"></i><span>1.2 GB</span>
       <i class="fa fa-calendar"></i><span>1/2/2024</span>
-      <span class="font-medium">${seeders}</span><span>seeders</span>
-      <span class="font-medium">3</span><span>leechers</span>
+      <span class="font-medium"><span data-swarm-id="${id}" data-swarm-field="seeders">${seeders}</span></span><span>seeders</span>
+      <span class="font-medium"><span data-swarm-id="${id}" data-swarm-field="leechers">3</span></span><span>leechers</span>
     </div>`
 }
 
