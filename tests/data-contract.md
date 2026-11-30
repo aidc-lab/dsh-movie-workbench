@@ -418,10 +418,10 @@ tabs and infinite scroll.
 | `category` | no | must belong to that source's list (below); defaults to the first category |
 | `page` | no | integer `1`–`10`, defaults to `1` |
 | `lang` | no | `zh`/`en`; TMDB maps it to `language`, other providers ignore it |
-| `sort` | no | `douban`/`tmdb`: `default`, `rating`, `votes`, `year` |
-| `decade` | no | `douban`/`tmdb`: `all`, `2020s`, `2010s`, `2000s`, `1990s`, `older` |
-| `minRating` | no | `douban`/`tmdb`: integer `0`, `7`, `8`, `9` |
-| `kind` | no | `douban`/`tmdb`: `all`, `movie`, `tv` |
+| `sort` | no | `douban`/`tmdb`/`imdb`: `default`, `rating`, `votes`, `year` |
+| `decade` | no | `douban`/`tmdb`/`imdb`: `all`, `2020s`, `2010s`, `2000s`, `1990s`, `older` |
+| `minRating` | no | `douban`/`tmdb`/`imdb`: integer `0`, `7`, `8`, `9` |
+| `kind` | no | `douban`/`tmdb`/`imdb`: `all`, `movie`, `tv` |
 
 Category lists:
 
@@ -1105,7 +1105,8 @@ sort/filter view. The two chart tabs are not affected.
 - `kind`: `all`, `movie` or `tv`. The UI shows this choice only on `popular`,
   but the API accepts it on all three browse categories.
 - At v1.22 the parameters are interpreted only when `source=douban`; v1.23
-  extends them to `source=tmdb`. Other sources ignore them.
+  extends them to `source=tmdb`, and v1.24 to `source=imdb`. Other sources
+  ignore them.
 - A default view keeps the efficient upstream paged path. Any non-default sort
   or filter makes the Host read one large recommendation pool per category
   (200 rows per feed; `popular` interleaves 200 movie + 200 TV rows; cached five
@@ -1150,3 +1151,30 @@ sort/filter view as v1.22. Chart tabs remain client-only and are not affected.
   on `trending`. Filtered pages are not cached.
 - `tests/browse-smoke.mjs` covers TMDB discover parameters, duplicate-free
   trending pooling, local filters/sorts and `bad_filter` for both sources.
+
+## v1.24 — IMDb browse filters and sorting
+
+The three IMDb browse tabs (`featured`, `movie`, `tv`) accept the same
+sort/filter view as v1.22. No IMDb chart tabs exist, so every IMDb browse page
+gets the controls.
+
+- `sort` maps to IMDb advanced-search sort variables: `default` is
+  `POPULARITY ASC`, `rating` is `USER_RATING DESC`, `votes` is
+  `USER_RATING_COUNT DESC`, and `year` is `YEAR DESC`.
+- `decade` adds `releaseDateConstraint.releaseDateRange.start/end`
+  (`2020s` starts 2020-01-01; `older` ends 1989-12-31, with a 1874-01-01 start).
+- `minRating` adds `userRatingsConstraint.aggregateRatingRange.min`.
+- Rating sort adds `userRatingsConstraint.ratingsCountRange.min=10000` so
+  obscure 10.0 titles with a few hundred votes do not fill the page.
+- `kind` changes the advanced-search title types. It is meaningful only on
+  `featured`; `movie` narrows to `movie`, `tv` to `tvSeries`/`tvMiniSeries`.
+  The `movie` and `tv` categories have fixed types and ignore `kind`.
+- All requests still use cursor paging through `IMDB_BROWSE_QUERY`; the
+  variables `$sort` and `$constraints` replace the previously hardcoded sort
+  and title-type constraint. The default view remains one advanced-search
+  request per page and is not cached.
+- Invalid filter values are `400 bad_filter`. Filtered pages are not cached on
+  the client. The response envelope is unchanged.
+- `tests/browse-smoke.mjs` covers IMDb sort variables, nested constraints,
+  featured kind types, the filtered route, and `bad_filter`; the render smoke
+  suite includes an IMDb channel state with the browse controls.

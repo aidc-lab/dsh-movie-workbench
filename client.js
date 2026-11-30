@@ -54,9 +54,9 @@ window.__ModuleLoader__.load({
       return null
     }
 
-    /* Douban/TMDB browse sort/filter view (contract v1.22–v1.23). Filters are
-       sent to the Host only for the three browse tabs of those sources; chart
-       tabs keep their own UI. */
+    /* Douban/TMDB/IMDb browse sort/filter view (contract v1.22–v1.24). Filters
+       are sent to the Host only for the three browse tabs of those sources;
+       chart tabs keep their own UI. */
     const DEFAULT_BROWSE_FILTERS = { sort: 'default', decade: 'all', minRating: 0, kind: 'all' }
     const BROWSE_SORTS = ['default', 'rating', 'votes', 'year']
     const BROWSE_DECADES = ['all', '2020s', '2010s', '2000s', '1990s', 'older']
@@ -1618,7 +1618,9 @@ window.__ModuleLoader__.load({
       const count = browseFilterCount(filters)
       const showKind = props.source === 'douban'
         ? props.category === 'popular'
-        : (props.source === 'tmdb' && props.category === 'trending')
+        : props.source === 'tmdb'
+          ? props.category === 'trending'
+          : (props.source === 'imdb' && props.category === 'featured')
 
       useEffect(() => {
         setOpen(false)
@@ -1726,7 +1728,7 @@ window.__ModuleLoader__.load({
       const listsKind = listsKindFor(activeCategory)
       const listsActive = Boolean(listsKind)
       const filters = normalizeBrowseFilters(state.filters)
-      const filterable = (source === 'douban' || source === 'tmdb') && !listsActive
+      const filterable = (source === 'douban' || source === 'tmdb' || source === 'imdb') && !listsActive
       const backRef = useRef(null)
       const sentinelRef = useRef(null)
 
@@ -4389,7 +4391,7 @@ window.__ModuleLoader__.load({
         const filters = normalizeBrowseFilters(
           filterView || (append && channelRef.current ? channelRef.current.filters : DEFAULT_BROWSE_FILTERS),
         )
-        const filtered = (channelSource === 'douban' || channelSource === 'tmdb')
+        const filtered = (channelSource === 'douban' || channelSource === 'tmdb' || channelSource === 'imdb')
           && !listsKindFor(activeCategory)
           && browseFiltersActive(filters)
         const cacheable = !filtered

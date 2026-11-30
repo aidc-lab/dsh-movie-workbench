@@ -12,6 +12,7 @@ import {
 } from '../lib/providers/douban.js'
 import { parseDoubanBrowseFilters } from '../lib/host/params.js'
 import { browseTmdb } from '../lib/providers/tmdb.js'
+import { browseImdb } from '../lib/providers/imdb.js'
 import { createHandler } from '../lib/host.js'
 
 const tests = []
@@ -192,6 +193,76 @@ try {
   globalThis.fetch = savedFetch
 }
 
+// IMDb advanced search: sort and constraints are GraphQL variables.
+const savedImdbFetch = globalThis.fetch
+try {
+  let imdbCalls = []
+  const imdbPayload = {
+    data: {
+      advancedTitleSearch: {
+        edges: [{
+          node: {
+            title: {
+              id: 'tt1234567',
+              titleText: { text: 'IMDb Filtered' },
+              originalTitleText: { text: 'IMDb Filtered' },
+              releaseYear: { year: 2021 },
+              titleType: { id: 'movie' },
+              ratingsSummary: { aggregateRating: 8.5, voteCount: 12345 },
+              primaryImage: null,
+              runtime: { seconds: 6000 },
+              plot: null,
+            },
+          },
+        }],
+        pageInfo: { hasNextPage: false, endCursor: 'end' },
+      },
+    },
+  }
+  globalThis.fetch = async (_url, options) => {
+    imdbCalls.push(JSON.parse(options.body))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => imdbPayload,
+      body: null,
+      headers: new Headers(),
+    }
+  }
+  const rated = await browseImdb({
+    category: 'movie',
+    pageSize: 5,
+    timeoutMs: 1000,
+    filters: { sort: 'rating', decade: '2020s', minRating: 8, kind: 'all' },
+  })
+  const ratedVariables = imdbCalls[0].variables
+  check('imdb rating sort uses USER_RATING', ratedVariables.sort.sortBy === 'USER_RATING'
+    && ratedVariables.sort.sortOrder === 'DESC')
+  check('imdb rating constraints use nested rating ranges',
+    ratedVariables.constraints.titleTypeConstraint.anyTitleTypeIds.join(',') === 'movie'
+      && ratedVariables.constraints.releaseDateConstraint.releaseDateRange.start === '2020-01-01'
+      && ratedVariables.constraints.userRatingsConstraint.aggregateRatingRange.min === 8
+      && ratedVariables.constraints.userRatingsConstraint.ratingsCountRange.min === 10000,
+    JSON.stringify(ratedVariables.constraints))
+  check('imdb browse normalizes a filtered page', rated.items.length === 1 && rated.items[0].id === 'tt1234567'
+    && rated.hasMore === false && rated.next === null)
+
+  imdbCalls = []
+  await browseImdb({
+    category: 'featured',
+    pageSize: 5,
+    timeoutMs: 1000,
+    filters: { sort: 'votes', decade: 'all', minRating: 0, kind: 'tv' },
+  })
+  const featuredVariables = imdbCalls[0].variables
+  check('imdb featured kind filter changes title types',
+    featuredVariables.constraints.titleTypeConstraint.anyTitleTypeIds.join(',') === 'tvSeries,tvMiniSeries'
+      && featuredVariables.sort.sortBy === 'USER_RATING_COUNT',
+    JSON.stringify(featuredVariables.constraints))
+} finally {
+  globalThis.fetch = savedImdbFetch
+}
+
 async function startServer(handler) {
   const server = http.createServer((req, res) => void handler(req, res))
   await new Promise((resolve, reject) => {
@@ -210,8 +281,41 @@ async function stopServer(server) {
 const originalFetch = globalThis.fetch
 const localFetch = originalFetch
 const seenUrls = []
-globalThis.fetch = async (url) => {
-  seenUrls.push(String(url))
+const imdbRouteBodies = []
+globalThis.fetch = async (url, options) => {
+  const target = String(url)
+  seenUrls.push(target)
+  if (target.includes('api.graphql.imdb.com')) {
+    imdbRouteBodies.push(JSON.parse(options.body))
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: {
+          advancedTitleSearch: {
+            edges: [{
+              node: {
+                title: {
+                  id: 'tt7654321',
+                  titleText: { text: 'IMDb Route' },
+                  originalTitleText: { text: 'IMDb Route' },
+                  releaseYear: { year: 2015 },
+                  titleType: { id: 'tvSeries' },
+                  ratingsSummary: { aggregateRating: 8.9, voteCount: 50000 },
+                  primaryImage: null,
+                  runtime: { seconds: 3600 },
+                  plot: null,
+                },
+              },
+            }],
+            pageInfo: { hasNextPage: false, endCursor: 'route-end' },
+          },
+        },
+      }),
+      body: null,
+      headers: new Headers(),
+    }
+  }
   return {
     ok: true,
     status: 200,
@@ -230,6 +334,25 @@ try {
   const badTmdb = await localFetch(`${origin}/movie-workbench/api/browse?source=tmdb&sort=bogus`)
   const badTmdbBody = await badTmdb.json()
   check('tmdb browse bad_filter 400', badTmdb.status === 400 && badTmdbBody.code === 'bad_filter', JSON.stringify(badTmdbBody))
+
+  const badImdb = await localFetch(`${origin}/movie-workbench/api/browse?source=imdb&sort=bogus`)
+  const badImdbBody = await badImdb.json()
+  check('imdb browse bad_filter 400', badImdb.status === 400 && badImdbBody.code === 'bad_filter', JSON.stringify(badImdbBody))
+
+  imdbRouteBodies.length = 0
+  const imdbGood = await localFetch(`${origin}/movie-workbench/api/browse?source=imdb&category=featured&sort=votes&decade=2010s&minRating=8&kind=tv`)
+  const imdbGoodBody = await imdbGood.json()
+  const imdbVariables = imdbRouteBodies[0] ? imdbRouteBodies[0].variables : null
+  check('imdb filtered browse 200', imdbGood.status === 200 && imdbGoodBody.ok === true
+    && Array.isArray(imdbGoodBody.items) && imdbGoodBody.items.length === 1,
+  JSON.stringify(imdbGoodBody))
+  check('imdb route passes graphql filters',
+    imdbVariables
+      && imdbVariables.sort.sortBy === 'USER_RATING_COUNT'
+      && imdbVariables.constraints.titleTypeConstraint.anyTitleTypeIds.join(',') === 'tvSeries,tvMiniSeries'
+      && imdbVariables.constraints.releaseDateConstraint.releaseDateRange.start === '2010-01-01'
+      && imdbVariables.constraints.userRatingsConstraint.aggregateRatingRange.min === 8,
+    JSON.stringify(imdbVariables && imdbVariables.constraints))
 
   seenUrls.length = 0
   const good = await localFetch(`${origin}/movie-workbench/api/browse?source=douban&category=popular&sort=rating&decade=2020s&minRating=8&kind=movie`)

@@ -410,6 +410,26 @@ const tmdbTrendingHtml = renderState('channel (tmdb trending)', `{ source: 'all'
 ])
 assert.ok(tmdbTrendingHtml.includes('筛选'), 'TMDB trending keeps the filter toggle')
 
+const IMDB_CHANNEL = {
+  source: 'imdb',
+  category: 'featured',
+  categories: ['featured', 'movie', 'tv'],
+  status: 'done',
+  items: [ITEMS[0], ITEMS[1]],
+  failure: null,
+  page: 1,
+  hasMore: true,
+}
+const imdbChannelHtml = renderState('channel (imdb)', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: ${JSON.stringify(IMDB_CHANNEL)}, channels: {} }`, [
+  ['IMDb · 精选作品', 'IMDb channel heading'],
+  ['class="mw-tabs"', 'IMDb category tabs'],
+  ['class="mw-browse-controls"', 'IMDb browse filter controls'],
+  ['class="mw-browse-tools"', 'IMDb sort/filter toolbar'],
+  ['综合', 'IMDb default sort chip'],
+  ['筛选', 'IMDb filter toggle'],
+])
+assert.ok(imdbChannelHtml.includes('aria-label="IMDb · 精选作品"'), 'IMDb channel keeps its aria label')
+
 const LISTS = {
   status: 'done',
   charts: [

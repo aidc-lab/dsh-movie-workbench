@@ -788,6 +788,26 @@ async function main() {
       `${browseImdbMoviePage2Items.length} row(s), hasMore=${browseImdbMoviePage2.body?.hasMore}`,
     )
 
+    const browseImdbFiltered = await getJson(
+      `${api}/browse?source=imdb&category=featured&sort=rating&decade=2020s&minRating=8&kind=tv`,
+    )
+    const browseImdbFilteredItems = Array.isArray(browseImdbFiltered.body?.items)
+      ? browseImdbFiltered.body.items
+      : []
+    check(
+      'IMDb browse filters apply decade, rating and kind, sorted by rating',
+      browseImdbFiltered.response.status === 200 &&
+        browseImdbFiltered.body?.ok === true &&
+        browseImdbFilteredItems.length > 0 &&
+        browseImdbFilteredItems.every((row) => row.kind === 'tv'
+          && (row.year === null || (Number.isInteger(row.year) && row.year >= 2020 && row.year <= 2029))
+          && typeof row.rating === 'number' && row.rating >= 8) &&
+        browseImdbFilteredItems.every((row, index) => index === 0
+          || browseImdbFilteredItems[index - 1].rating >= row.rating) &&
+        browseImdbFiltered.body?.errors?.length === 0,
+      `${browseImdbFilteredItems.length} row(s), ratings=${browseImdbFilteredItems.slice(0, 5).map((row) => row.rating).join(',')}`,
+    )
+
     const browseImdbBadCursor = await getJson(
       `${api}/browse?source=imdb&category=movie&page=1&cursor=${'x'.repeat(5000)}`,
     )

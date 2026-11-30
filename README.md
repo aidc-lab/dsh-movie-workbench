@@ -10,7 +10,7 @@ DSH **Movies workbench** : Search for movies and TV series from **TMDB**, **IMDb
 ## Features
 
 - **Multi-source search** — search TMDB, IMDb and Douban together, grouped by source.
-- **Trending and channel browse** — home rows plus per-source pages with category tabs, infinite scroll and Douban/TMDB sort/filter controls.
+- **Trending and channel browse** — home rows plus per-source pages with category tabs, infinite scroll and Douban/TMDB/IMDb sort/filter controls.
 - **Douban charts** — official, annual and genre charts for movies and TV, plus movie hidden-gem charts.
 - **Detail pages** — synopsis, metadata, related titles and chart placements.
 - **BT resources** — search, sort, copy magnet links and open source pages.
@@ -68,7 +68,7 @@ The Host side (`index.js` + `lib/`) exposes a single prefix route, `/movie-workb
 | `GET /status` | whether each channel has credentials |
 | `GET /search?q=&source=&lang=` | dispatch to the selected channels and return normalized results |
 | `GET /trending?source=&lang=&limit=` | recommendation rows, or a longer list for one channel |
-| `GET /browse?source=&category=&page=&cursor=&lang=` | one page (20 items) of a channel browse category; returns `hasMore` and, for IMDb, an opaque `next` cursor for infinite scroll |
+| `GET /browse?source=&category=&page=&cursor=&lang=&sort=&decade=&minRating=&kind=` | one page (20 items) of a channel browse category, with an optional Douban/TMDB/IMDb sort/filter view; returns `hasMore` and, for IMDb, an opaque `next` cursor for infinite scroll |
 | `GET /charts?source=douban&kind=movie\|tv` | one chart catalog: `movie` (default) has 3 official charts with live metadata, 10 annual charts (high-score / recent-hit variants for 2025–2021), 27 hidden-gem charts (one per genre) and 54 genre charts (94 total); `tv` has 3 official, 10 annual and 54 genre charts (67 total, no hidden gems) |
 | `GET /chart?source=douban&id=&start=&count=` | one page of a chart's ranked titles; `id` is an official id, `year:<yyyy>:<S or U>`, `hidden:<genre>`, `genre:<genre>:<S or U>`, or the TV forms `tv-year:<yyyy>:<S or U>` / `tv-genre:<genre>:<S or U>` (S = high-score, U = recent hits) |
 | `GET /detail?source=douban\|tmdb\|imdb&id=` | synopsis and metadata (country/region, genres, runtime) for a Douban title, the collection reference of a TMDB movie, or an IMDb title's metadata |
