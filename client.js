@@ -16,6 +16,8 @@ window.__ModuleLoader__.load({
     const React = require('react')
     const h = React.createElement
     const { useEffect, useMemo, useRef, useState } = React
+    // The offline client tests stub a minimal React without useLayoutEffect.
+    const usePageLayoutEffect = typeof React.useLayoutEffect === 'function' ? React.useLayoutEffect : useEffect
 
     const NS = 'movies.workbench'
     const PANEL_ID = 'movies-workbench'
@@ -138,6 +140,42 @@ window.__ModuleLoader__.load({
     /** Cache key for one channel category inside `session.channels`. */
     function channelCacheKey(source, category) {
       return source + '|' + category
+    }
+
+    /** Signature of a channel's browse filters, part of its scroll memory key. */
+    function browseFiltersKey(value) {
+      const filters = normalizeBrowseFilters(value)
+      return filters.sort + '|' + filters.decade + '|' + filters.minRating + '|' + filters.kind
+    }
+
+    /** How long a restored offset waits for async page content to grow. */
+    const SCROLL_RESTORE_MS = 1500
+
+    /**
+     * Scroll memory key of the view on screen. The order mirrors the page body:
+     * collection, series, detail, chart, channel, then the result list.
+     */
+    function scrollViewKey(view) {
+      if (view.collectionView) {
+        const collection = view.collectionView.collection || {}
+        return 'collection:' + String(collection.id || '')
+      }
+      if (view.seriesView) {
+        const series = view.seriesView.series || {}
+        return 'series:' + String(series.id || '')
+      }
+      if (view.selectedItem) {
+        return 'detail:' + String(view.selectedItem.source) + '|' + String(view.selectedItem.id)
+      }
+      if (view.chartView) {
+        const chart = view.chartView.chart || {}
+        return 'chart:' + String(chart.id || '')
+      }
+      if (view.channel) {
+        return 'channel:' + String(view.channel.source) + '|' + String(view.channel.category)
+          + '|' + browseFiltersKey(view.channel.filters)
+      }
+      return 'list'
     }
 
     /* ------------------------------------------------------------------ */
@@ -1733,7 +1771,7 @@ window.__ModuleLoader__.load({
       const sentinelRef = useRef(null)
 
       useEffect(() => {
-        if (backRef.current) backRef.current.focus()
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
       }, [])
 
       useEffect(() => {
@@ -2069,7 +2107,7 @@ window.__ModuleLoader__.load({
       const sentinelRef = useRef(null)
 
       useEffect(() => {
-        if (backRef.current) backRef.current.focus()
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
       }, [])
 
       useEffect(() => {
@@ -3306,7 +3344,7 @@ window.__ModuleLoader__.load({
       const backRef = useRef(null)
 
       useEffect(() => {
-        if (backRef.current) backRef.current.focus()
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
       }, [])
 
       let body = null
@@ -3377,7 +3415,7 @@ window.__ModuleLoader__.load({
       const backRef = useRef(null)
 
       useEffect(() => {
-        if (backRef.current) backRef.current.focus()
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
       }, [])
 
       let body = null
@@ -3486,7 +3524,7 @@ window.__ModuleLoader__.load({
       // The detail is its own page: start focus on its back control rather than
       // leaving keyboard focus on a card that has just been replaced.
       useEffect(() => {
-        if (backRef.current) backRef.current.focus()
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
       }, [])
       const cacheKey = String(item.source) + '|' + String(item.id)
       const cachedDetail = session.details ? session.details[cacheKey] : null
@@ -4019,6 +4057,8 @@ window.__ModuleLoader__.load({
       torrents: {},
       details: {},
       sources: readSourcePrefs(),
+      // Per-view scroll offsets, keyed by scrollViewKey; panel switches keep it.
+      scrolls: {},
     }
 
     function Workbench(props) {
@@ -4076,6 +4116,12 @@ window.__ModuleLoader__.load({
       const keyRef = useRef(storedKey)
       const sourceRef = useRef(source)
       const draftRef = useRef(draft)
+      // Scroll memory = the live table in `session.scrolls`. Tests build their
+      // own `session` literal without the field, so create it on first use.
+      const pageRef = useRef(null)
+      const scrollMemoRef = useRef(session.scrolls || (session.scrolls = {}))
+      const scrollViewRef = useRef('')
+      const scrollRestoringRef = useRef(false)
 
       const enabledProviders = PROVIDERS.filter(provider => sources[provider])
       const activeSource = enabledProviders.length === 1
@@ -4242,6 +4288,16 @@ window.__ModuleLoader__.load({
         }
       }, [settingsOpen])
 
+      /** A new result list starts at the top, never at the previous offset. */
+      function resetListViewScroll() {
+        const memo = scrollMemoRef.current
+        memo.list = 0
+        session.scrolls = memo
+        const page = pageRef.current
+        const node = page ? page.querySelector('.mw-results') : null
+        if (node) node.scrollTop = 0
+      }
+
       async function runSearch(rawQuery, rawSource) {
         const query = String(rawQuery === undefined ? draftRef.current : rawQuery).trim()
         const nextSource = rawSource || sourceRef.current
@@ -4250,6 +4306,7 @@ window.__ModuleLoader__.load({
         if (abortRef.current) abortRef.current.abort()
         const requestId = requestRef.current + 1
         requestRef.current = requestId
+        resetListViewScroll()
         if (query === '') {
           setPhase('idle')
           setData(null)
@@ -4715,7 +4772,7 @@ window.__ModuleLoader__.load({
         if (restoredDetail) return
         const focusTrigger = () => {
           const node = channelTriggerRef.current
-          if (node && typeof node.focus === 'function') node.focus()
+          if (node && typeof node.focus === 'function') node.focus({ preventScroll: true })
         }
         if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(focusTrigger)
         else focusTrigger()
@@ -4923,7 +4980,7 @@ window.__ModuleLoader__.load({
         session.chartView = null
         const focusTrigger = () => {
           const node = channelTriggerRef.current
-          if (node && typeof node.focus === 'function') node.focus()
+          if (node && typeof node.focus === 'function') node.focus({ preventScroll: true })
         }
         if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(focusTrigger)
         else focusTrigger()
@@ -5026,6 +5083,7 @@ window.__ModuleLoader__.load({
       function cancelSearch() {
         if (abortRef.current) abortRef.current.abort()
         requestRef.current += 1
+        resetListViewScroll()
         setDraft('')
         draftRef.current = ''
         session.draft = ''
@@ -5113,9 +5171,88 @@ window.__ModuleLoader__.load({
         ? errors.filter(entry => entry && entry.source && sources[entry.source] && (activeSource === 'all' || entry.source === activeSource))
         : []
 
+      const scrollKey = scrollViewKey({ collectionView, seriesView, selectedItem, chartView, channel })
+
+      // One capture-phase listener on the page: scroll events do not bubble, but
+      // capture still reaches this ancestor from either scroll container, so new
+      // or remounted pages need no per-page wiring.
+      useEffect(() => {
+        const page = pageRef.current
+        if (!page || typeof page.addEventListener !== 'function') return undefined
+        function record(event) {
+          const node = event.target
+          if (!node || !node.classList) return
+          if (!node.classList.contains('mw-results') && !node.classList.contains('mw-detail-page')) return
+          // A just-hidden container reports scrollTop 0; that is not a position.
+          if (node.offsetParent === null) return
+          if (scrollRestoringRef.current) return
+          const key = scrollViewRef.current
+          if (!key || scrollMemoRef.current[key] === node.scrollTop) return
+          scrollMemoRef.current[key] = node.scrollTop
+          session.scrolls = scrollMemoRef.current
+        }
+        page.addEventListener('scroll', record, true)
+        return () => {
+          page.removeEventListener('scroll', record, true)
+        }
+      }, [])
+
+      // Restore this view's last offset. Async content (a detail synopsis, a
+      // chart page) may still be loading, so a deeper offset waits for the
+      // scroll box to grow instead of being clamped to a short page.
+      usePageLayoutEffect(() => {
+        scrollViewRef.current = scrollKey
+        const page = pageRef.current
+        if (!page) return undefined
+        const node = page.querySelector('.mw-detail-page') || page.querySelector('.mw-results')
+        if (!node) return undefined
+        const target = Math.max(0, Number(scrollMemoRef.current[scrollKey]) || 0)
+        const startTop = node.scrollTop
+        const deadline = Date.now() + SCROLL_RESTORE_MS
+        let frameId = null
+        let timer = null
+        let cancelled = false
+        scrollRestoringRef.current = true
+        function schedule() {
+          if (cancelled) return
+          if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+            frameId = window.requestAnimationFrame(settle)
+          } else {
+            timer = setTimeout(settle, 16)
+          }
+        }
+        function settle() {
+          if (cancelled) return
+          const max = Math.max(0, (node.scrollHeight || 0) - (node.clientHeight || 0))
+          if (target > max && Date.now() < deadline) {
+            if (node.scrollTop !== startTop) {
+              // The user scrolled while content was loading: their position wins.
+              scrollMemoRef.current[scrollKey] = node.scrollTop
+              session.scrolls = scrollMemoRef.current
+              scrollRestoringRef.current = false
+              return
+            }
+            schedule()
+            return
+          }
+          // When the page is still too short after the retry window, keep the
+          // remembered offset for a later visit instead of clamping to the end.
+          if (target <= max) node.scrollTop = target
+          scrollRestoringRef.current = false
+        }
+        settle()
+        return () => {
+          cancelled = true
+          scrollRestoringRef.current = false
+          if (frameId !== null && typeof window.cancelAnimationFrame === 'function') window.cancelAnimationFrame(frameId)
+          if (timer !== null) clearTimeout(timer)
+        }
+      }, [scrollKey])
+
       return h(
         'div',
         {
+          ref: pageRef,
           className: 'mw-page',
           'data-view': collectionView ? 'collection' : seriesView ? 'series' : chartView ? 'chart' : selectedItem ? 'detail' : channel ? 'channel' : 'list',
           onKeyDown: event => {

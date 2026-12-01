@@ -13,6 +13,7 @@ DSH **Movies workbench** : Search for movies and TV series from **TMDB**, **IMDb
 - **Trending and channel browse** — home rows plus per-source pages with category tabs, infinite scroll and Douban/TMDB/IMDb sort/filter controls.
 - **Douban charts** — official, annual and genre charts for movies and TV, plus movie hidden-gem charts.
 - **Detail pages** — synopsis, metadata, related titles and chart placements.
+- **Scroll memory** — the page you come back to (search results, channel, chart, collection or series) restores the scroll position you left it at.
 - **BT resources** — search, sort, copy magnet links and open source pages.
 - **AI resource pick** — rank BT rows with the profile's model, optional preferences and an editable prompt.
 - **Settings** — manage data sources, the TMDB API key and the default model in one dialog.
