@@ -649,7 +649,7 @@ const detailHtml = renderState('detail', `{ source: 'all', draft: '星际穿越'
   ['data-view="detail"', 'detail view'],
   ['mw-detail-page', 'detail page'],
   ['mw-back', 'back control'],
-  ['返回结果', 'back label'],
+  ['返回', 'back label'],
   ['mw-item-poster', 'detail poster'],
   ['mw-item-title', 'detail title'],
   ['mw-item-tags', 'detail tags'],
