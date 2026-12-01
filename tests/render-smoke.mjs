@@ -665,6 +665,7 @@ const detailHtml = renderState('detail', `{ source: 'all', draft: '星际穿越'
 // hides it; assert the rule that does that is present in the shipped CSS.
 assert.ok(detailHtml.includes('.mw-page:not([data-view=&quot;list&quot;]) .mw-toolbar'), 'detail: non-list view rule hides the search toolbar')
 assert.ok(!detailHtml.includes('max-width:72ch'), 'detail: overview text is no longer width capped')
+assert.ok(!detailHtml.includes('class="mw-item-credits"'), 'detail: no credits block without credit data')
 
 // 豆瓣 titles carry no synopsis from the search payload, so the detail page
 // opens in a loading state and fetches `/detail?source=douban&id=` lazily.
@@ -677,6 +678,21 @@ const doubanDetailHtml = renderState('detail (douban synopsis loading)', `{ sour
 ])
 assert.ok(doubanDetailHtml.includes('data-empty="true"'), 'douban detail: overview slot is empty while loading')
 assert.ok(!doubanDetailHtml.includes('该渠道没有提供简介'), 'douban detail: no missing-overview copy while loading')
+
+// Director and cast credits cached from /detail render between the metadata
+// chips and the overview, one grid row per group with names joined by " / ".
+const detailCreditsHtml = renderState('detail (credits)', `{ source: 'all', draft: '星际穿越', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: ${JSON.stringify(ITEMS[2])}, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, details: { 'douban|1889243': ${JSON.stringify({ overview: '一队探险家穿越虫洞。', credits: { directors: ['克里斯托弗·诺兰'], cast: ['马修·麦康纳', '安妮·海瑟薇'] } })} } }`, [
+  ['data-view="detail"', 'detail view'],
+  ['class="mw-item-credits"', 'credits block'],
+  ['class="mw-item-credits-label"', 'credits label'],
+  ['class="mw-item-credits-names"', 'credits names'],
+  ['导演', 'director label'],
+  ['克里斯托弗·诺兰', 'director name'],
+  ['主演', 'cast label'],
+  ['马修·麦康纳 / 安妮·海瑟薇', 'cast names joined with a slash'],
+  ['一队探险家穿越虫洞。', 'overview still renders'],
+])
+assert.ok(!detailCreditsHtml.includes('undefined'), 'credits: no undefined placeholders')
 
 // A TMDB movie that belongs to a franchise shows the collection block; the
 // details cache supplies it in this offline render (the real page fetches

@@ -12,7 +12,7 @@ DSH **影视工作台**：在一个页面里检索 **TMDB**、**IMDb** 和 **豆
 - **多源搜索** — 同时检索 TMDB、IMDb 和豆瓣，结果按来源分组。
 - **热门与渠道浏览** — 首页热门行，以及各来源的渠道页、分类标签和无限加载；豆瓣、TMDB 和 IMDb 三页支持排序与筛选。
 - **豆瓣榜单** — 电影与剧集的官方、年度和类型榜单，以及电影冷门佳作。
-- **详情页** — 简介、元数据、相关作品与榜单收录。
+- **详情页** — 简介、元数据、导演与主演、相关作品与榜单收录。
 - **返回原位置** — 返回来源页（结果列表、渠道、榜单、合集或系列）时，恢复到你离开时的滚动位置。
 - **BT 资源** — 搜索、排序、复制磁力链接和打开来源页。
 - **AI 选资源** — 用 Profile 模型为 BT 资源排序，可选偏好并编辑提示词。
@@ -66,7 +66,7 @@ Host 端（`index.js` + `lib/`）只有一个前缀路由 `/movie-workbench/api`
 | `GET /browse?source=&category=&page=&cursor=&lang=&sort=&decade=&minRating=&kind=` | 渠道浏览分类的一页（20 条），豆瓣/TMDB/IMDb 可选排序与筛选；返回 `hasMore` 与 IMDb 的不透明 `next` 游标用于无限加载 |
 | `GET /charts?source=douban&kind=movie\|tv` | 单个榜单目录：`movie`（默认）含 3 个官方榜单（实时元数据）+ 10 个年度榜单（2025–2021 的高分/热门）+ 27 个类型冷门佳作 + 54 个分类题材榜单（共 94 个）；`tv` 含 3 个官方 + 10 个年度 + 54 个分类题材榜单（共 67 个，无冷门佳作） |
 | `GET /chart?source=douban&id=&start=&count=` | 某个榜单的一页按排名条目；`id` 为官方榜单 id、`year:<年份>:<S 或 U>`、`hidden:<类型>`、`genre:<类型>:<S 或 U>`，以及剧集形式 `tv-year:<年份>:<S 或 U>` / `tv-genre:<类型>:<S 或 U>`（S 高分经典，U 近期热门） |
-| `GET /detail?source=douban\|tmdb\|imdb&id=` | 豆瓣条目的简介与元数据（国家/地区、分类、片长），或 TMDB 电影所属的合集信息，或 IMDb 条目的元数据 |
+| `GET /detail?source=douban\|tmdb\|imdb&id=` | 豆瓣条目的简介、元数据（国家/地区、分类、片长）与导演/主演，或 TMDB 电影所属的合集信息，或 IMDb 条目的元数据 |
 | `GET /collection?source=tmdb&id=` | TMDB 合集里的全部作品（归一化电影结果） |
 | `GET /series?source=imdb&id=` | 单个 IMDb 条目的相关系列（前作 / 续作 / 衍生），按上映年份排序 |
 | `GET /chart?source=douban&id=collection:<id>` | 豆瓣条目收录的某个官方榜单，返回结构与其他榜单一致 |

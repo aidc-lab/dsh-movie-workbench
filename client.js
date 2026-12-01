@@ -308,6 +308,8 @@ window.__ModuleLoader__.load({
       'notice.setKey': '设置 Key',
       'detail.back': '返回',
       'detail.overview': '简介',
+      'detail.directors': '导演',
+      'detail.cast': '主演',
       'detail.overviewLoading': '简介加载中…',
       'detail.noOverview': '该渠道没有提供简介。',
       'detail.open': '在 {source} 查看',
@@ -532,6 +534,8 @@ window.__ModuleLoader__.load({
       'notice.setKey': 'Set key',
       'detail.back': 'Back',
       'detail.overview': 'Overview',
+      'detail.directors': 'Director',
+      'detail.cast': 'Cast',
       'detail.overviewLoading': 'Loading overview…',
       'detail.noOverview': 'This channel returned no overview.',
       'detail.open': 'Open on {source}',
@@ -1135,6 +1139,9 @@ window.__ModuleLoader__.load({
       '.mw-item-label{margin:0 0 6px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-secondary);}',
       '.mw-item-text{margin:0;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);}',
       '.mw-item-tags-meta{margin:-10px 0 18px;}',
+      '.mw-item-credits{display:grid;grid-template-columns:max-content 1fr;gap:2px 10px;margin:0 0 16px;}',
+      '.mw-item-credits-label{font-size:13px;line-height:20px;color:var(--dsw-alias-label-secondary);}',
+      '.mw-item-credits-names{min-width:0;overflow-wrap:anywhere;font-size:13px;line-height:20px;color:var(--dsw-alias-label-primary);}',
       '.mw-tag-meta{padding:1px 8px;background:transparent;border:1px solid var(--dsw-alias-border-l1);color:var(--dsw-alias-label-secondary);font-size:11.5px;line-height:17px;}',
       '.mw-item-text[data-empty="true"]{color:var(--dsw-alias-label-tertiary,var(--dsw-alias-label-secondary));}',
       '.mw-item-text[data-loading="true"]{animation:mw-pulse 1.4s ease-in-out infinite;}',
@@ -3517,6 +3524,19 @@ window.__ModuleLoader__.load({
       return { region, genres, runtime }
     }
 
+    /** Director / cast names from a `/detail` payload, or null when absent. */
+    function normalizeDetailCredits(value) {
+      if (!value || typeof value !== 'object') return null
+      const group = names =>
+        (Array.isArray(names) ? names : [])
+          .filter(name => typeof name === 'string' && name.trim())
+          .map(name => name.trim())
+      const directors = group(value.directors)
+      const cast = group(value.cast)
+      if (directors.length === 0 && cast.length === 0) return null
+      return { directors, cast }
+    }
+
     function DetailPage(props) {
       const t = props.t
       const item = props.item
@@ -3543,6 +3563,9 @@ window.__ModuleLoader__.load({
       const [meta, setMeta] = useState(
         (cachedDetail && cachedDetail.meta) || null,
       )
+      const [credits, setCredits] = useState(
+        (cachedDetail && cachedDetail.credits) || null,
+      )
       const [detailYear, setDetailYear] = useState(
         (cachedDetail && cachedDetail.year) || null,
       )
@@ -3551,14 +3574,15 @@ window.__ModuleLoader__.load({
         if (cachedDetail) return cachedDetail.overview ? 'done' : 'missing'
         return item.source === 'douban' ? 'loading' : 'missing'
       })
-      // The 豆瓣 suggestion/search payloads carry no synopsis, so it is loaded
-      // lazily from the subject detail route when the page opens for a title.
+      // 豆瓣 suggestion rows carry no synopsis while chart rows carry one; the
+      // subject detail route is what supplies director/cast credits, so the
+      // fetch is gated on the details cache rather than on the row text.
       useEffect(() => {
-        if (item.overview || item.source !== 'douban') return undefined
+        if (item.source !== 'douban') return undefined
         const cached = session.details && session.details[cacheKey]
-        if (cached && 'meta' in cached) return undefined
+        if (cached && 'meta' in cached && 'credits' in cached) return undefined
         let cancelled = false
-        setOverviewPhase('loading')
+        if (!item.overview) setOverviewPhase('loading')
         callApi('/detail?source=douban&id=' + encodeURIComponent(String(item.id)))
           .then((body) => {
             if (cancelled) return
@@ -3567,6 +3591,7 @@ window.__ModuleLoader__.load({
             const collections = detail && Array.isArray(detail.collections) ? detail.collections : []
             const foundMeta = detail ? detailMeta(detail) : null
             const foundYear = detail && Number.isInteger(detail.year) ? detail.year : null
+            const foundCredits = detail ? normalizeDetailCredits(detail.credits) : null
             if (!session.details) session.details = {}
             session.details[cacheKey] = {
               ...(session.details[cacheKey] || {}),
@@ -3574,18 +3599,20 @@ window.__ModuleLoader__.load({
               collections: collections,
               meta: foundMeta,
               year: foundYear,
+              credits: foundCredits,
             }
-            setOverview(text)
+            if (text) setOverview(text)
             setRankings(collections)
             setMeta(foundMeta)
             setDetailYear(foundYear)
-            setOverviewPhase(text ? 'done' : 'missing')
+            setCredits(foundCredits)
+            setOverviewPhase(text || item.overview ? 'done' : 'missing')
           })
           .catch(() => {
             if (cancelled) return
             if (!session.details) session.details = {}
             session.details[cacheKey] = { ...(session.details[cacheKey] || {}), overview: '' }
-            setOverviewPhase('missing')
+            if (!item.overview) setOverviewPhase('missing')
           })
         return () => {
           cancelled = true
@@ -3596,7 +3623,7 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (item.source !== 'tmdb' || item.kind !== 'movie') return undefined
         const hit = session.details && session.details[cacheKey]
-        if (hit && 'collection' in hit && 'meta' in hit) return undefined
+        if (hit && 'collection' in hit && 'meta' in hit && 'credits' in hit) return undefined
         let cancelled = false
         const headers = { accept: 'application/json' }
         const storedKey = readTmdbKey()
@@ -3614,6 +3641,7 @@ window.__ModuleLoader__.load({
             const keyMissing = errors.some(error => error && error.code === 'tmdb_key_missing')
             const foundMeta = detail ? detailMeta(detail) : null
             const foundYear = detail && Number.isInteger(detail.year) ? detail.year : null
+            const foundCredits = detail ? normalizeDetailCredits(detail.credits) : null
             if (!session.details) session.details = {}
             if (!keyMissing) {
               session.details[cacheKey] = {
@@ -3621,11 +3649,13 @@ window.__ModuleLoader__.load({
                 collection: found,
                 meta: foundMeta,
                 year: foundYear,
+                credits: foundCredits,
               }
             }
             setCollection(found)
             setMeta(foundMeta)
             setDetailYear(foundYear)
+            setCredits(foundCredits)
           })
           .catch(() => {
             if (cancelled) return
@@ -3668,8 +3698,9 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (item.source !== 'imdb') return undefined
         const hit = session.details && session.details[cacheKey]
-        if (hit && hit.meta !== undefined) {
+        if (hit && hit.meta !== undefined && 'credits' in hit) {
           setMeta(hit.meta || null)
+          setCredits(hit.credits || null)
           return undefined
         }
         let cancelled = false
@@ -3679,10 +3710,17 @@ window.__ModuleLoader__.load({
             const detail = body && body.detail && typeof body.detail === 'object' ? body.detail : null
             const foundMeta = detail ? detailMeta(detail) : null
             const foundYear = detail && Number.isInteger(detail.year) ? detail.year : null
+            const foundCredits = detail ? normalizeDetailCredits(detail.credits) : null
             if (!session.details) session.details = {}
-            session.details[cacheKey] = { ...(session.details[cacheKey] || {}), meta: foundMeta, year: foundYear }
+            session.details[cacheKey] = {
+              ...(session.details[cacheKey] || {}),
+              meta: foundMeta,
+              year: foundYear,
+              credits: foundCredits,
+            }
             setMeta(foundMeta)
             setDetailYear(foundYear)
+            setCredits(foundCredits)
             const plot = detail && typeof detail.overview === 'string' ? detail.overview.trim() : ''
             if (plot) {
               setOverview(plot)
@@ -3724,6 +3762,13 @@ window.__ModuleLoader__.load({
       if (meta && meta.runtime) {
         const runtimeText = typeof meta.runtime === 'number' ? `${meta.runtime} 分钟` : String(meta.runtime)
         factTags.push(h('span', { className: 'mw-tag mw-tag-meta', key: 'runtime' }, runtimeText))
+      }
+      const creditRows = []
+      if (credits && Array.isArray(credits.directors) && credits.directors.length > 0) {
+        creditRows.push({ key: 'directors', label: t('detail.directors'), names: credits.directors })
+      }
+      if (credits && Array.isArray(credits.cast) && credits.cast.length > 0) {
+        creditRows.push({ key: 'cast', label: t('detail.cast'), names: credits.cast })
       }
       const original = item.originalTitle && item.originalTitle !== item.title ? item.originalTitle : ''
       const relatedSections = []
@@ -3790,6 +3835,16 @@ window.__ModuleLoader__.load({
             h('div', { className: 'mw-item-tags' }, tags),
             factTags.length > 0
               ? h('div', { className: 'mw-item-tags mw-item-tags-meta' }, factTags)
+              : null,
+            creditRows.length > 0
+              ? h(
+                'div',
+                { className: 'mw-item-credits' },
+                creditRows.map(row => [
+                  h('span', { className: 'mw-item-credits-label', key: row.key + '-label' }, row.label),
+                  h('span', { className: 'mw-item-credits-names', key: row.key + '-names' }, row.names.join(' / ')),
+                ]),
+              )
               : null,
             h(
               'div',

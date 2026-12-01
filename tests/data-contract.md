@@ -1178,3 +1178,30 @@ gets the controls.
 - `tests/browse-smoke.mjs` covers IMDb sort variables, nested constraints,
   featured kind types, the filtered route, and `bad_filter`; the render smoke
   suite includes an IMDb channel state with the browse controls.
+
+## v1.25 — detail credits (director and cast)
+
+`/detail` gains a `credits` object on every source. It is always present and
+never `null`; both lists may be empty.
+
+- Shape: `credits: { directors: string[], cast: string[] }`. Names are trimmed
+  and de-duplicated in source order; directors are capped at 5 and cast at 10.
+- 豆瓣: `payload.directors[].name` and `payload.actors[].name` from the same
+  subject payload the synopsis comes from, so no extra upstream request. The
+  existing 30-minute detail cache covers credits too.
+- TMDB: the detail request adds `append_to_response=credits`; `directors` are
+  `credits.crew` members whose `job` is `Director`, `cast` is `credits.cast` in
+  billing order. A missing credential remains an `errors` entry, not a 5xx.
+- IMDb: the GraphQL title query adds `principalCredits { category { id }
+  credits { name { nameText { text } } } }`. Only the `director` category
+  becomes `directors`; `cast` is the Stars row. IMDb series list `creator`
+  instead of `director`, so `directors` is legitimately empty for TV titles.
+- The browser renders two grid rows (`.mw-item-credits`, labels
+  `detail.directors` / `detail.cast`) between the metadata chips and the
+  overview, joining names with " / ". A title with no names at all renders no
+  block, so the old page layout is unchanged for such titles.
+- No new request parameters and no new error codes; `tests/detail-smoke.mjs`
+  covers de-duplication, caps, empty fallbacks and the TV creator case.
+- Known gap: TMDB series never reach this route from the browser, which only
+  requests TMDB details when the item is a `movie`. A TMDB series page therefore
+  still lacks `region`/`genres`/`runtime` as before, and its `credits` are empty.

@@ -1370,6 +1370,14 @@ async function main() {
         typeof detailBody?.region === 'string',
       `genres=${JSON.stringify(detailBody?.genres)}, runtime=${JSON.stringify(detailBody?.runtime)}`,
     )
+    check(
+      'douban detail carries director and cast credits (contract v1.25)',
+      Array.isArray(detailBody?.credits?.directors) &&
+        Array.isArray(detailBody?.credits?.cast) &&
+        detailBody.credits.directors.length > 0 &&
+        detailBody.credits.cast.length > 0,
+      `directors=${JSON.stringify(detailBody?.credits?.directors)}, cast=${(detailBody?.credits?.cast || []).length} names`,
+    )
     const avengersDetail = await getJson(`${api}/detail?source=douban&id=1866479`)
     check(
       'douban detail reports the official charts the title is listed in',
@@ -1480,6 +1488,10 @@ async function main() {
       runtime: 169,
       vote_average: 8.4,
       vote_count: 35000,
+      credits: {
+        cast: [{ name: '马修·麦康纳' }, { name: '安妮·海瑟薇' }],
+        crew: [{ job: 'Director', name: '克里斯托弗·诺兰' }, { job: 'Producer', name: '艾玛·托马斯' }],
+      },
     }
     const normalizedDetail = normalizeTmdbMovieDetail(movieDetailFixture, '157336')
     check(
@@ -1498,6 +1510,12 @@ async function main() {
         normalizedDetail?.rating === 8.4 &&
         normalizedDetail?.votes === 35000,
       `genres=${JSON.stringify(normalizedDetail?.genres)}, region=${normalizedDetail?.region}, runtime=${normalizedDetail?.runtime}`,
+    )
+    check(
+      'normalizeTmdbMovieDetail maps director and cast credits (contract v1.25)',
+      normalizedDetail?.credits?.directors?.join(',') === '克里斯托弗·诺兰' &&
+        normalizedDetail?.credits?.cast?.join(',') === '马修·麦康纳,安妮·海瑟薇',
+      `directors=${JSON.stringify(normalizedDetail?.credits?.directors)}, cast=${JSON.stringify(normalizedDetail?.credits?.cast)}`,
     )
     const collectionFixture = {
       id: 86311,
@@ -1547,6 +1565,14 @@ async function main() {
       imdbDetailBadId.response.status === 400 && imdbDetailBadId.body?.code === 'bad_id',
       `HTTP ${imdbDetailBadId.response.status}, code=${imdbDetailBadId.body?.code}`,
     )
+    check(
+      'imdb detail carries director and cast credits (contract v1.25)',
+      Array.isArray(imdbDetail.body?.detail?.credits?.directors) &&
+        Array.isArray(imdbDetail.body?.detail?.credits?.cast) &&
+        imdbDetail.body.detail.credits.directors.length > 0 &&
+        imdbDetail.body.detail.credits.cast.length > 0,
+      `directors=${JSON.stringify(imdbDetail.body?.detail?.credits?.directors)}, cast=${(imdbDetail.body?.detail?.credits?.cast || []).length} names`,
+    )
 
     // Offline IMDb detail normalizer: the same GraphQL title node shape maps
     // into the shared detail contract (genres, countries, runtime minutes).
@@ -1561,6 +1587,16 @@ async function main() {
       genres: { genres: [{ id: 'Action', text: 'Action' }, { id: 'Sci-Fi', text: 'Sci-Fi' }] },
       countriesOfOrigin: { countries: [{ id: 'US', text: 'United States' }] },
       runtime: { seconds: 8580 },
+      principalCredits: [
+        { category: { id: 'director' }, credits: [{ name: { nameText: { text: 'Joss Whedon' } } }] },
+        {
+          category: { id: 'cast' },
+          credits: [
+            { name: { nameText: { text: 'Robert Downey Jr.' } } },
+            { name: { nameText: { text: 'Chris Evans' } } },
+          ],
+        },
+      ],
     }
     const normalizedImdbDetail = normalizeImdbDetail(imdbDetailFixture)
     check(
@@ -1571,6 +1607,12 @@ async function main() {
         normalizedImdbDetail.runtime === 143 &&
         normalizedImdbDetail.rating === 8,
       `genres=${JSON.stringify(normalizedImdbDetail?.genres)}, region=${normalizedImdbDetail?.region}, runtime=${normalizedImdbDetail?.runtime}`,
+    )
+    check(
+      'normalizeImdbDetail maps director and cast credits (contract v1.25)',
+      normalizedImdbDetail?.credits?.directors?.join(',') === 'Joss Whedon' &&
+        normalizedImdbDetail?.credits?.cast?.join(',') === 'Robert Downey Jr.,Chris Evans',
+      `directors=${JSON.stringify(normalizedImdbDetail?.credits?.directors)}, cast=${JSON.stringify(normalizedImdbDetail?.credits?.cast)}`,
     )
 
     /* ---------------- bad requests / envelopes ---------------- */
