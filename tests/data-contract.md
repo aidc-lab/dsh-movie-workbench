@@ -1205,3 +1205,29 @@ never `null`; both lists may be empty.
 - Known gap: TMDB series never reach this route from the browser, which only
   requests TMDB details when the item is a `movie`. A TMDB series page therefore
   still lacks `region`/`genres`/`runtime` as before, and its `credits` are empty.
+
+## v1.26 — personal library (browser-local)
+
+The detail page gains a 收藏 / Save button and the header gains a 我的片库 /
+My library entry; both are client-only and add no Host route, parameter or
+error code.
+
+- `localStorage` key `dsh-movie-workbench.library` holds a JSON array of saved
+  titles, newest first, capped at 500. Record shape:
+  `{ source, id, title, originalTitle, year, kind, rating, votes, poster,
+  overview, url, addedAt }` (`source`/`id` are strings; missing optional fields
+  normalize to `''`/`null`; `addedAt` is epoch milliseconds).
+- De-duplication is by `source|id`, so the same title saved from two sources is
+  kept twice on purpose. Corrupt JSON or non-array data degrades to an empty
+  library. Each saved row carries a corner ⋯ menu whose single 移除 / Remove
+  item deletes the record; the menu is closed by default, closes on an outside
+  click or Escape, and removing writes the filtered array back immediately.
+- The library page keeps the detail page's standard 返回 / Back button (same
+  `.mw-back` pill, compact at the top-left) and its scroll memory. No
+  `/detail` call is needed to render the rows; opening a row uses the stored
+  item as the detail payload.
+- A saved title from a now-disabled channel stays openable while the library
+  view is active; the regular disabled-source guard still applies elsewhere.
+- The render smoke suite seeds the key directly and covers an empty library,
+  one saved row (standard back button, closed ⋯ menu, no standalone remove
+  control), the detail 收藏/已收藏 state and the header count badge.

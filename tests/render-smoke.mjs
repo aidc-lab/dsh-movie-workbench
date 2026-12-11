@@ -225,6 +225,9 @@ const idleHtml = renderState('idle (recommendations)', `{ source: 'all', draft: 
   ['mw-link-btn mw-more', 'see-all control per channel'],
   ['查看全部', 'see-all label'],
   ['aria-label="设置"', 'settings button'],
+  ['mw-library-btn', 'library entry button'],
+  ['我的片库', 'library entry label'],
+  ['aria-label="我的片库"', 'library entry aria label'],
   ['movies-workbench-settings-panel', 'settings dialog anchor'],
   ['class="mw-select"', 'source dropdown'],
   ['aria-haspopup="listbox"', 'source dropdown semantics'],
@@ -660,12 +663,55 @@ const detailHtml = renderState('detail', `{ source: 'all', draft: '星际穿越'
   ['mw-torrents', 'BT resources block'],
   ['BT 资源', 'BT resources heading'],
   ['正在搜索 BT 资源', 'BT resources loading state'],
+  ['mw-btn-fav', 'favorite button'],
+  ['收藏', 'favorite label'],
+  ['aria-pressed="false"', 'favorite not saved yet'],
 ])
 // The toolbar stays mounted in the detail view but the page's data-view rule
 // hides it; assert the rule that does that is present in the shipped CSS.
 assert.ok(detailHtml.includes('.mw-page:not([data-view=&quot;list&quot;]) .mw-toolbar'), 'detail: non-list view rule hides the search toolbar')
 assert.ok(!detailHtml.includes('max-width:72ch'), 'detail: overview text is no longer width capped')
 assert.ok(!detailHtml.includes('class="mw-item-credits"'), 'detail: no credits block without credit data')
+
+// Saving a title writes one localStorage record; the detail button flips to
+// 已收藏 and the header count picks the saved title up on the same render.
+const LIBRARY_ENTRY = { ...ITEMS[0], addedAt: 1765000000000 }
+const librarySeed = { 'dsh-movie-workbench.library': JSON.stringify([LIBRARY_ENTRY]) }
+const favoritedDetailHtml = renderState('detail (favorited)', `{ source: 'all', draft: '星际穿越', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: ${JSON.stringify(ITEMS[0])}, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, libraryOpen: false }`, [
+  ['data-view="detail"', 'detail view'],
+  ['data-favorited="true"', 'saved favorite marker'],
+  ['aria-pressed="true"', 'saved favorite semantics'],
+  ['已收藏', 'saved favorite label'],
+  ['mw-library-count', 'header count badge'],
+], librarySeed)
+assert.ok(favoritedDetailHtml.includes('class="mw-library-count">1<'), 'favorited detail: header shows one saved title')
+
+const libraryHtml = renderState('library', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, libraryOpen: true }`, [
+  ['data-view="library"', 'library view'],
+  ['mw-library-page', 'library page'],
+  ['mw-library-item', 'saved row'],
+  ['mw-library-name', 'saved title'],
+  ['星际穿越', 'saved title text'],
+  ['共 1 部', 'saved count'],
+  ['加入于', 'saved date label'],
+  ['mw-back', 'standard back button'],
+  ['返回', 'back label'],
+  ['mw-library-more', 'corner menu trigger'],
+  ['aria-label="《星际穿越》更多操作"', 'menu aria label'],
+  ['aria-expanded="false"', 'menu starts closed'],
+], librarySeed)
+assert.ok(!libraryHtml.includes('class="mw-library-menu"'), 'library: menu stays closed until the corner button is used')
+assert.ok(!libraryHtml.includes('class="mw-library-remove"'), 'library: no standalone remove control on the row')
+
+const emptyLibraryHtml = renderState('library (empty)', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, libraryOpen: true }`, [
+  ['data-view="library"', 'library view'],
+  ['mw-library-empty', 'empty library block'],
+  ['片库还是空的', 'empty title'],
+  ['去发现', 'empty action'],
+])
+assert.ok(!emptyLibraryHtml.includes('class="mw-library-item"'), 'empty library: no rows')
+assert.ok(!emptyLibraryHtml.includes('class="mw-library-count"'), 'empty library: header hides the zero count')
+assert.ok(!emptyLibraryHtml.includes('class="mw-library-more"'), 'empty library: no corner menus')
 
 // 豆瓣 titles carry no synopsis from the search payload, so the detail page
 // opens in a loading state and fetches `/detail?source=douban&id=` lazily.
@@ -932,6 +978,9 @@ console.log('  channel tv lists:', tvListsChannelHtml.length, 'chars')
 console.log('  chart        :', chartHtml.length, 'chars')
 console.log('  results      :', resultsHtml.length, 'chars')
 console.log('  detail       :', detailHtml.length, 'chars')
+console.log('  detail favorited:', favoritedDetailHtml.length, 'chars')
+console.log('  library      :', libraryHtml.length, 'chars')
+console.log('  library empty:', emptyLibraryHtml.length, 'chars')
 console.log('  detail series:', detailSeriesHtml.length, 'chars')
 console.log('  detail rankings:', detailRankingsHtml.length, 'chars')
 console.log('  series       :', seriesHtml.length, 'chars')
