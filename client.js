@@ -41,7 +41,7 @@ window.__ModuleLoader__.load({
     const BROWSE_CATEGORIES = {
       tmdb: ['trending', 'movie', 'tv'],
       imdb: ['featured', 'movie', 'tv'],
-      douban: ['popular', 'movie', 'tv'],
+      douban: ['popular', 'movie', 'tv', 'explore'],
     }
 
     /* Douban's official charts live behind two client-only tabs; the Host
@@ -169,6 +169,10 @@ window.__ModuleLoader__.load({
         const series = view.seriesView.series || {}
         return 'series:' + String(series.id || '')
       }
+      if (view.personView) {
+        const person = view.personView.person || {}
+        return 'person:' + String(person.id || '')
+      }
       if (view.selectedItem) {
         return 'detail:' + String(view.selectedItem.source) + '|' + String(view.selectedItem.id)
       }
@@ -218,6 +222,7 @@ window.__ModuleLoader__.load({
       'browse.trending': '本周趋势',
       'browse.featured': '精选作品',
       'browse.popular': '热门推荐',
+      'browse.explore': '探索',
       'browse.movie': '电影',
       'browse.tv': '剧集',
       'browse.sort': '排序',
@@ -309,6 +314,7 @@ window.__ModuleLoader__.load({
       'error.forbidden': '请求未通过 DSH 访问检查，请从 DSH 页面打开。',
       'error.access_unavailable': 'DSH 访问检查不可用，请重启 DSH 后重试。',
       'error.upstream_error': '上游接口暂时不可用，请稍后重试。',
+      'error.rate_limited': '豆瓣限流了，请稍等半分钟再试。',
       'error.timeout': '请求超时，请稍后重试。',
       'error.internal_error': '插件内部错误，请稍后重试。',
       'notice.setKey': '设置 Key',
@@ -345,6 +351,20 @@ window.__ModuleLoader__.load({
       'series.back': '返回详情',
       'series.count': '共 {count} 部作品',
       'series.truncated': '关系过多，仅展示前 {count} 部',
+      'similar.label': '相似作品',
+      'similar.count': '共 {count} 部',
+      'similar.more': '展开更多',
+      'similar.less': '收起',
+      'person.label': '影人',
+      'person.back': '返回详情',
+      'person.empty': '暂无影人信息',
+      'person.filmography': '作品年表',
+      'person.count': '共 {count} 部作品',
+      'person.noBiography': '暂无生平简介',
+      'person.knownFor': '主要领域',
+      'person.birthday': '出生日期',
+      'person.deathday': '逝世',
+      'person.placeOfBirth': '出生地',
       'rankings.label': '收录于榜单',
       'chart.backDetail': '返回详情',
       'detail.rating': '评分',
@@ -456,6 +476,7 @@ window.__ModuleLoader__.load({
       'browse.trending': 'This week',
       'browse.featured': 'Featured',
       'browse.popular': 'Popular',
+      'browse.explore': 'Explore',
       'browse.movie': 'Movies',
       'browse.tv': 'TV',
       'browse.sort': 'Sort',
@@ -547,6 +568,7 @@ window.__ModuleLoader__.load({
       'error.forbidden': 'The request failed the DSH access check. Open this from the DSH page.',
       'error.access_unavailable': 'DSH access control is unavailable. Restart DSH and try again.',
       'error.upstream_error': 'The upstream endpoint is unavailable right now.',
+      'error.rate_limited': 'Douban is rate-limiting requests. Wait about 30 seconds and retry.',
       'error.timeout': 'The request timed out. Try again.',
       'error.internal_error': 'The plugin hit an internal error. Try again.',
       'notice.setKey': 'Set key',
@@ -583,6 +605,20 @@ window.__ModuleLoader__.load({
       'series.back': 'Back to title',
       'series.count': '{count} titles',
       'series.truncated': 'Only the first {count} related titles are shown',
+      'similar.label': 'More like this',
+      'similar.count': '{count} titles',
+      'similar.more': 'Show more',
+      'similar.less': 'Show less',
+      'person.label': 'Person',
+      'person.back': 'Back to title',
+      'person.empty': 'No person details available',
+      'person.filmography': 'Filmography',
+      'person.count': '{count} credits',
+      'person.noBiography': 'No biography available',
+      'person.knownFor': 'Known for',
+      'person.birthday': 'Born',
+      'person.deathday': 'Died',
+      'person.placeOfBirth': 'Birthplace',
       'rankings.label': 'Featured in charts',
       'chart.backDetail': 'Back to title',
       'detail.rating': 'Rating',
@@ -1244,6 +1280,11 @@ window.__ModuleLoader__.load({
       '.mw-group-title::before{content:"";flex:none;width:3px;height:11px;border-radius:1.5px;background:var(--mw-accent);}',
       '.mw-group-meta{font-size:11.5px;font-weight:400;letter-spacing:0;color:var(--mw-text-3);font-variant-numeric:tabular-nums;}',
       '.mw-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:26px 16px;}',
+      '.mw-similar{margin-top:34px;}',
+      '.mw-similar-head{display:flex;align-items:center;gap:10px;margin:0 0 14px;}',
+      '.mw-similar-head .mw-group-title{margin:0;}',
+      '.mw-similar-grid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr));}',
+      '.mw-similar-more{display:flex;justify-content:center;margin-top:16px;}',
       '.mw-card{display:flex;flex-direction:column;gap:8px;padding:0;border:0;border-radius:var(--mw-r-md);background:none;color:inherit;text-align:left;cursor:pointer;}',
       '.mw-thumb{position:relative;width:100%;aspect-ratio:2/3;border-radius:var(--mw-r-md);overflow:hidden;background:var(--mw-fill-strong);box-shadow:inset 0 0 0 var(--mw-hair) var(--mw-tint);transition:transform var(--mw-t-base) var(--mw-ease),box-shadow var(--mw-t-base) var(--mw-ease);}',
       '.mw-card:hover .mw-thumb{transform:translateY(-3px);box-shadow:var(--mw-shadow-lift);}',
@@ -1316,10 +1357,28 @@ window.__ModuleLoader__.load({
       '.mw-item-credits{display:grid;grid-template-columns:max-content 1fr;gap:3px 12px;margin:0 0 16px;}',
       '.mw-item-credits-label{font-size:12.5px;line-height:20px;color:var(--mw-text-3);}',
       '.mw-item-credits-names{min-width:0;overflow-wrap:anywhere;font-size:12.5px;line-height:20px;color:var(--mw-text-1);}',
+      '.mw-credit-person{display:inline;margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;line-height:inherit;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-color:var(--mw-line-2);text-underline-offset:2px;transition:color var(--mw-t-fast) var(--mw-ease),text-decoration-color var(--mw-t-fast) var(--mw-ease);}',
+      '.mw-credit-person:hover{color:var(--mw-accent);text-decoration-color:currentColor;}',
+      '.mw-credit-person:focus-visible{outline:2px solid var(--mw-accent);outline-offset:2px;border-radius:3px;}',
+      '.mw-credit-sep{color:var(--mw-text-3);}',
       '.mw-item-text[data-empty="true"]{color:var(--mw-text-3);}',
       '.mw-item-text[data-loading="true"]{animation:mw-pulse 1.4s ease-in-out infinite;}',
       '.mw-item-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;}',
       '.mw-btn-fav[data-favorited="true"]{border-color:var(--mw-accent-line);background:var(--mw-accent-weak);color:var(--mw-accent);}',
+      '/* ------------------------------------------------------------------ */',
+      '/* Person page                                                         */',
+      '/* ------------------------------------------------------------------ */',
+      '.mw-person-head{display:flex;align-items:flex-start;gap:24px;margin:16px 0 26px;}',
+      '.mw-person-profile{flex:none;width:172px;aspect-ratio:2/3;border-radius:var(--mw-r-lg);overflow:hidden;border:var(--mw-hair) solid var(--mw-line);background:var(--mw-fill-strong);box-shadow:var(--mw-shadow-2);}',
+      '.mw-person-profile img{width:100%;height:100%;display:block;object-fit:cover;}',
+      '.mw-person-intro{flex:1;min-width:0;padding-top:2px;}',
+      '.mw-person-name{margin:0 0 8px;font-size:24px;line-height:32px;font-weight:600;letter-spacing:-0.02em;}',
+      '.mw-person-meta{display:flex;flex-wrap:wrap;gap:6px 14px;margin:0 0 14px;font-size:12.5px;line-height:19px;color:var(--mw-text-2);}',
+      '.mw-person-meta-item{min-width:0;overflow-wrap:anywhere;}',
+      '.mw-person-meta-label{color:var(--mw-text-3);}',
+      '.mw-person-bio{margin:0;font-size:13.5px;line-height:22px;color:var(--mw-text-1);white-space:pre-line;}',
+      '.mw-person-bio[data-empty="true"]{color:var(--mw-text-3);}',
+      '@media (max-width:640px){.mw-person-head{flex-direction:column;gap:16px;}.mw-person-profile{width:132px;}}',
       '/* ------------------------------------------------------------------ */',
       '/* Library                                                             */',
       '/* ------------------------------------------------------------------ */',
@@ -1884,8 +1943,14 @@ window.__ModuleLoader__.load({
       const filters = normalizeBrowseFilters(props.filters)
       const [open, setOpen] = useState(false)
       const count = browseFilterCount(filters)
+      const explore = props.category === 'explore'
+      /* The explore tab filters server-side: Douban's deep search has no decade
+         tags (decade chips would return empty pages) and no meaningful "votes"
+         sort (v1.29). */
+      const sorts = explore ? BROWSE_SORTS.filter(sort => sort !== 'votes') : BROWSE_SORTS
+      const kinds = explore ? BROWSE_KINDS.filter(kind => kind !== 'all') : BROWSE_KINDS
       const showKind = props.source === 'douban'
-        ? props.category === 'popular'
+        ? (props.category === 'popular' || explore)
         : props.source === 'tmdb'
           ? props.category === 'trending'
           : (props.source === 'imdb' && props.category === 'featured')
@@ -1920,7 +1985,7 @@ window.__ModuleLoader__.load({
           'div',
           { className: 'mw-browse-tools', role: 'group', 'aria-label': t('browse.filters') },
           h('span', { className: 'mw-browse-label' }, t('browse.sort')),
-          BROWSE_SORTS.map(sort => choice(
+          sorts.map(sort => choice(
             t('browse.sort.' + sort),
             filters.sort === sort,
             () => setFilters({ sort: sort }),
@@ -1957,18 +2022,20 @@ window.__ModuleLoader__.load({
           ? h(
             'div',
             { className: 'mw-filter-panel', role: 'group', 'aria-label': t('browse.filters') },
-            group(t('browse.decade'), BROWSE_DECADES.map(decade => choice(
-              t('browse.decade.' + decade),
-              filters.decade === decade,
-              () => setFilters({ decade: decade }),
-            ))),
+            explore
+              ? null
+              : group(t('browse.decade'), BROWSE_DECADES.map(decade => choice(
+                t('browse.decade.' + decade),
+                filters.decade === decade,
+                () => setFilters({ decade: decade }),
+              ))),
             group(t('browse.rating'), BROWSE_RATINGS.map(rating => choice(
               t('browse.rating.' + (rating === 0 ? 'all' : rating)),
               filters.minRating === rating,
               () => setFilters({ minRating: rating }),
             ))),
             showKind
-              ? group(t('browse.kind'), BROWSE_KINDS.map(kind => choice(
+              ? group(t('browse.kind'), kinds.map(kind => choice(
                 t('browse.kind.' + kind),
                 filters.kind === kind,
                 () => setFilters({ kind: kind }),
@@ -3707,6 +3774,131 @@ window.__ModuleLoader__.load({
       )
     }
 
+    /** One TMDB person: profile, biography and the combined movie/TV credits. */
+    function PersonPage(props) {
+      const t = props.t
+      const view = props.view || {}
+      const person = view.person || null
+      const items = Array.isArray(view.items) ? view.items : []
+      const backRef = useRef(null)
+
+      useEffect(() => {
+        if (backRef.current) backRef.current.focus({ preventScroll: true })
+      }, [])
+
+      const metaItems = []
+      if (person) {
+        if (person.knownFor) metaItems.push({ key: 'knownFor', label: t('person.knownFor'), value: person.knownFor })
+        if (person.birthday) metaItems.push({ key: 'birthday', label: t('person.birthday'), value: person.birthday })
+        if (person.placeOfBirth) metaItems.push({ key: 'placeOfBirth', label: t('person.placeOfBirth'), value: person.placeOfBirth })
+        if (person.deathday) metaItems.push({ key: 'deathday', label: t('person.deathday'), value: person.deathday })
+      }
+
+      let body = null
+      if (view.status === 'loading') {
+        body = h(Skeleton, null)
+      } else if (view.status === 'error') {
+        body = h(ErrorState, {
+          t: t,
+          code: view.failure || 'network',
+          onRetry: props.onRetry,
+        })
+      } else if (!person) {
+        body = h(
+          'div',
+          { className: 'mw-idle' },
+          h(RecommendHint, { t: t, text: t('person.empty') }),
+        )
+      } else {
+        body = [
+          h(
+            'div',
+            { className: 'mw-person-head', key: 'head' },
+            h(
+              'div',
+              { className: 'mw-person-profile' },
+              person.profile
+                ? h('img', {
+                  src: posterUrl(person.profile),
+                  alt: '',
+                  loading: 'lazy',
+                  decoding: 'async',
+                  referrerPolicy: 'no-referrer',
+                })
+                : h('div', { className: 'mw-thumb-empty' }, h(GlyphClapper, { size: 30 })),
+            ),
+            h(
+              'div',
+              { className: 'mw-person-intro' },
+              h('h2', { className: 'mw-person-name' }, person.name || t('person.label')),
+              metaItems.length > 0
+                ? h(
+                  'div',
+                  { className: 'mw-person-meta' },
+                  metaItems.map(item => h(
+                    'span',
+                    { className: 'mw-person-meta-item', key: item.key },
+                    h('span', { className: 'mw-person-meta-label' }, item.label),
+                    ' ',
+                    item.value,
+                  )),
+                )
+                : null,
+              h(
+                'p',
+                {
+                  className: 'mw-person-bio',
+                  'data-empty': person.biography ? 'false' : 'true',
+                },
+                person.biography || t('person.noBiography'),
+              ),
+            ),
+          ),
+          h(
+            'div',
+            { className: 'mw-person-films', key: 'films' },
+            h(
+              'h3',
+              { className: 'mw-group-title' },
+              t('person.filmography'),
+              items.length > 0
+                ? h('span', { className: 'mw-group-meta' }, t('person.count', { count: items.length }))
+                : null,
+            ),
+            items.length > 0
+              ? h(
+                'div',
+                { className: 'mw-grid' },
+                items.map(item => h(ResultCard, {
+                  key: searchKey(item),
+                  t: t,
+                  item: item,
+                  showSource: false,
+                  onSelect: props.onSelect,
+                })),
+              )
+              : h('div', { className: 'mw-idle' }, h(RecommendHint, { t: t, text: t('person.empty') })),
+          ),
+        ]
+      }
+
+      return h(
+        'div',
+        {
+          className: 'mw-detail-page mw-person-page',
+          role: 'region',
+          'aria-label': (person && person.name) || t('person.label'),
+        },
+        h(
+          'button',
+          { type: 'button', className: 'mw-back', ref: backRef, onClick: props.onBack },
+          h(GlyphChevronLeft, { size: 15 }),
+          t('person.back'),
+        ),
+        body,
+      )
+    }
+
     /** One related collection / series / chart, shown inline on the detail page. */
     function RelatedCard(props) {
       return h(
@@ -3913,8 +4105,24 @@ window.__ModuleLoader__.load({
           .map(name => name.trim())
       const directors = group(value.directors)
       const cast = group(value.cast)
+      // Contract v1.27: TMDB detail credits also carry person ids, which turn
+      // the name rows into links to the person view. Older cached payloads and
+      // the Douban/IMDb sources have no `people`, so the page falls back to text.
+      const people = []
+      if (Array.isArray(value.people)) {
+        value.people.forEach((person) => {
+          if (!person || typeof person !== 'object') return
+          const id = typeof person.id === 'string'
+            ? person.id.trim()
+            : (Number.isInteger(person.id) ? String(person.id) : '')
+          const name = typeof person.name === 'string' ? person.name.trim() : ''
+          const role = person.role === 'director' || person.role === 'cast' ? person.role : ''
+          if (!id || !name || !role) return
+          people.push({ id, name, role })
+        })
+      }
       if (directors.length === 0 && cast.length === 0) return null
-      return { directors, cast }
+      return { directors, cast, people }
     }
 
     function DetailPage(props) {
@@ -3949,6 +4157,12 @@ window.__ModuleLoader__.load({
       const [detailYear, setDetailYear] = useState(
         (cachedDetail && cachedDetail.year) || null,
       )
+      const [similar, setSimilar] = useState(
+        (cachedDetail && Array.isArray(cachedDetail.similar)) ? cachedDetail.similar : [],
+      )
+      const [similarExpanded, setSimilarExpanded] = useState(false)
+      const [similarColumns, setSimilarColumns] = useState(6)
+      const similarGridRef = useRef(null)
       const [overviewPhase, setOverviewPhase] = useState(() => {
         if (item.overview) return 'done'
         if (cachedDetail) return cachedDetail.overview ? 'done' : 'missing'
@@ -4116,6 +4330,74 @@ window.__ModuleLoader__.load({
         }
       }, [cacheKey, item.source, item.id])
 
+      // Per-title recommendations for TMDB and Douban. Results live in the
+      // same detail cache entry so re-opening a title does not refetch; a
+      // missing TMDB credential is deliberately not cached so saving a key in
+      // Settings can fill the row on the next visit. IMDb has no per-title
+      // endpoint here, so it simply stays empty.
+      useEffect(() => {
+        if (item.source !== 'tmdb' && item.source !== 'douban') return undefined
+        const cached = session.details && session.details[cacheKey]
+        if (cached && Array.isArray(cached.similar)) {
+          setSimilar(cached.similar)
+          return undefined
+        }
+        let cancelled = false
+        const headers = { accept: 'application/json' }
+        const storedTmdbKey = readTmdbKey()
+        if (storedTmdbKey) headers['x-mw-tmdb-key'] = storedTmdbKey
+        const kind = item.kind === 'tv' ? 'tv' : 'movie'
+        // Ask for as many rows as the route allows so 展开更多 has something
+        // to reveal; the section still renders only two grid rows by default.
+        let query = '/similar?source=' + encodeURIComponent(item.source) +
+          '&id=' + encodeURIComponent(String(item.id)) +
+          '&kind=' + kind +
+          '&limit=30'
+        if (props.lang) query += '&lang=' + encodeURIComponent(props.lang)
+        callApi(query, { headers })
+          .then((body) => {
+            if (cancelled) return
+            const items = body && Array.isArray(body.items)
+              ? body.items.filter(entry => entry && typeof entry === 'object')
+              : []
+            const failures = body && Array.isArray(body.errors) ? body.errors : []
+            const keyMissing = failures.some(error => error && error.code === 'tmdb_key_missing')
+            if (!keyMissing) {
+              if (!session.details) session.details = {}
+              session.details[cacheKey] = Object.assign({}, session.details[cacheKey], { similar: items })
+            }
+            setSimilar(items)
+          })
+          .catch(() => {
+            if (!cancelled) setSimilar([])
+          })
+        return () => {
+          cancelled = true
+        }
+      }, [cacheKey, item.source, item.id, item.kind, props.lang])
+
+      // The similar row shows two grid rows by default. Measure the real
+      // column count so "two rows" survives panel resizing and different card
+      // sizes; the fallback covers first paint and the static render tests.
+      useEffect(() => {
+        const node = similarGridRef.current
+        if (!node || typeof window.getComputedStyle !== 'function') return undefined
+        const measure = () => {
+          const styles = window.getComputedStyle(node)
+          const tracks = typeof styles.gridTemplateColumns === 'string'
+            ? styles.gridTemplateColumns.trim()
+            : ''
+          if (!tracks || tracks === 'none') return
+          const columns = tracks.split(/\s+/).filter(Boolean).length
+          if (columns > 0) setSimilarColumns(columns)
+        }
+        measure()
+        if (typeof window.ResizeObserver !== 'function') return undefined
+        const observer = new window.ResizeObserver(measure)
+        observer.observe(node)
+        return () => observer.disconnect()
+      }, [similar.length])
+
       const tags = []
       const shownYear = item.year || detailYear || null
       if (shownYear) tags.push(h('span', { className: 'mw-tag', key: 'year' }, String(shownYear)))
@@ -4145,10 +4427,41 @@ window.__ModuleLoader__.load({
       }
       const creditRows = []
       if (credits && Array.isArray(credits.directors) && credits.directors.length > 0) {
-        creditRows.push({ key: 'directors', label: t('detail.directors'), names: credits.directors })
+        creditRows.push({ key: 'directors', role: 'director', label: t('detail.directors'), names: credits.directors })
       }
       if (credits && Array.isArray(credits.cast) && credits.cast.length > 0) {
-        creditRows.push({ key: 'cast', label: t('detail.cast'), names: credits.cast })
+        creditRows.push({ key: 'cast', role: 'cast', label: t('detail.cast'), names: credits.cast })
+      }
+      // TMDB credits come with person ids; when they do, each name is a link to
+      // the person view. Douban/IMDb rows stay plain text.
+      const peopleByName = new Map()
+      if (credits && Array.isArray(credits.people) && typeof props.onOpenPerson === 'function') {
+        credits.people.forEach((person) => {
+          const key = person.role + ':' + person.name
+          if (!peopleByName.has(key)) peopleByName.set(key, person)
+        })
+      }
+      const creditNames = (row) => {
+        const clickable = row.names.some(name => peopleByName.has(row.role + ':' + name))
+        if (!clickable) return row.names.join(' / ')
+        const nodes = []
+        row.names.forEach((name, index) => {
+          if (index > 0) nodes.push(h('span', { key: row.key + '-sep-' + index, className: 'mw-credit-sep' }, ' / '))
+          const person = peopleByName.get(row.role + ':' + name)
+          nodes.push(person
+            ? h(
+              'button',
+              {
+                key: row.key + '-' + index,
+                type: 'button',
+                className: 'mw-credit-person',
+                onClick: () => props.onOpenPerson(person),
+              },
+              name,
+            )
+            : h('span', { key: row.key + '-' + index }, name))
+        })
+        return nodes
       }
       const original = item.originalTitle && item.originalTitle !== item.title ? item.originalTitle : ''
       const relatedSections = []
@@ -4190,6 +4503,10 @@ window.__ModuleLoader__.load({
           })),
         ))
       }
+      const similarTwoRowCount = Math.max(2, similarColumns * 2)
+      const similarVisible = similarExpanded ? similar : similar.slice(0, similarTwoRowCount)
+      const similarHasMore = similar.length > similarTwoRowCount
+
       return h(
         'div',
         { className: 'mw-detail-page', role: 'region', 'aria-label': item.title },
@@ -4222,7 +4539,7 @@ window.__ModuleLoader__.load({
                 { className: 'mw-item-credits' },
                 creditRows.map(row => [
                   h('span', { className: 'mw-item-credits-label', key: row.key + '-label' }, row.label),
-                  h('span', { className: 'mw-item-credits-names', key: row.key + '-names' }, row.names.join(' / ')),
+                  h('span', { className: 'mw-item-credits-names', key: row.key + '-names' }, creditNames(row)),
                 ]),
               )
               : null,
@@ -4274,6 +4591,45 @@ window.__ModuleLoader__.load({
             ? h('aside', { className: 'mw-detail-side' }, relatedSections)
             : null,
         ),
+        similar.length > 0
+          ? h(
+            'section',
+            { className: 'mw-similar', 'aria-label': t('similar.label') },
+            h(
+              'div',
+              { className: 'mw-similar-head' },
+              h('h3', { className: 'mw-group-title' }, t('similar.label')),
+              h('span', { className: 'mw-group-meta' }, t('similar.count', { count: similar.length })),
+            ),
+            h(
+              'div',
+              { className: 'mw-grid mw-similar-grid', ref: similarGridRef },
+              similarVisible.map(entry => h(ResultCard, {
+                key: String(entry.source) + '|' + String(entry.id),
+                t: t,
+                item: entry,
+                showSource: true,
+                onSelect: () => props.onOpenSimilar(entry),
+              })),
+            ),
+            similarHasMore
+              ? h(
+                'div',
+                { className: 'mw-similar-more' },
+                h(
+                  'button',
+                  {
+                    type: 'button',
+                    className: 'mw-link-btn mw-more',
+                    'aria-expanded': similarExpanded ? 'true' : 'false',
+                    onClick: () => setSimilarExpanded(value => !value),
+                  },
+                  similarExpanded ? t('similar.less') : t('similar.more'),
+                ),
+              )
+              : null,
+          )
+          : null,
         h(TorrentSection, {
           t: t,
           item: item,
@@ -4501,6 +4857,7 @@ window.__ModuleLoader__.load({
       chartView: null,
       collectionView: null,
       seriesView: null,
+      personView: null,
       libraryOpen: false,
       torrents: {},
       details: {},
@@ -4531,6 +4888,7 @@ window.__ModuleLoader__.load({
       const [chartView, setChartView] = useState(session.chartView)
       const [collectionView, setCollectionView] = useState(session.collectionView)
       const [seriesView, setSeriesView] = useState(session.seriesView)
+      const [personView, setPersonView] = useState(session.personView)
       const [library, setLibrary] = useState(readLibrary)
       const [libraryOpen, setLibraryOpen] = useState(Boolean(session.libraryOpen))
       const [loadingMore, setLoadingMore] = useState(false)
@@ -4558,6 +4916,10 @@ window.__ModuleLoader__.load({
       const seriesRef = useRef(seriesView)
       const seriesAbortRef = useRef(null)
       const seriesReturnRef = useRef(null)
+      const personRef = useRef(personView)
+      const personAbortRef = useRef(null)
+      const personReturnRef = useRef(null)
+      const similarReturnRef = useRef(null)
       const bodyRef = useRef(null)
       const recommendationLimitRef = useRef(12)
       const suggestionsLimitRef = useRef(0)
@@ -4606,7 +4968,9 @@ window.__ModuleLoader__.load({
         collectionRef.current = collectionView
         session.seriesView = seriesView
         seriesRef.current = seriesView
-      }, [data, phase, failureCode, selectedItem, suggestions, channel, lists, chartView, collectionView, seriesView])
+        session.personView = personView
+        personRef.current = personView
+      }, [data, phase, failureCode, selectedItem, suggestions, channel, lists, chartView, collectionView, seriesView, personView])
       useEffect(() => {
         session.libraryOpen = libraryOpen
       }, [libraryOpen])
@@ -4695,6 +5059,9 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (channel && !sources[channel.source]) closeChannel()
       }, [channel, sources])
+      useEffect(() => {
+        if (personView && !sources.tmdb) closePerson()
+      }, [personView, sources])
 
       function openSettings(focus) {
         setSettingsFocus(focus || null)
@@ -4734,14 +5101,19 @@ window.__ModuleLoader__.load({
       function openLibrary() {
         if (collectionAbortRef.current) collectionAbortRef.current.abort()
         if (seriesAbortRef.current) seriesAbortRef.current.abort()
+        if (personAbortRef.current) personAbortRef.current.abort()
         setSelectedItem(null)
         session.selectedItem = null
+        similarReturnRef.current = null
         setCollectionView(null)
         session.collectionView = null
         collectionReturnRef.current = null
         setSeriesView(null)
         session.seriesView = null
         seriesReturnRef.current = null
+        setPersonView(null)
+        session.personView = null
+        personReturnRef.current = null
         setLibraryOpen(true)
         session.libraryOpen = true
       }
@@ -4752,7 +5124,7 @@ window.__ModuleLoader__.load({
       }
 
       function toggleLibrary() {
-        if (libraryOpen && !selectedItem && !collectionView && !seriesView) {
+        if (libraryOpen && !selectedItem && !collectionView && !seriesView && !personView) {
           closeLibrary()
           return
         }
@@ -4761,6 +5133,7 @@ window.__ModuleLoader__.load({
 
       function openLibraryItem(item) {
         if (!item) return
+        similarReturnRef.current = null
         setSelectedItem(item)
       }
 
@@ -5365,6 +5738,7 @@ window.__ModuleLoader__.load({
       function openCollectionItem(item) {
         if (!item) return
         collectionReturnRef.current = collectionRef.current
+        similarReturnRef.current = null
         setSelectedItem(item)
         setCollectionView(null)
         session.collectionView = null
@@ -5440,9 +5814,102 @@ window.__ModuleLoader__.load({
       function openSeriesItem(item) {
         if (!item) return
         seriesReturnRef.current = seriesRef.current
+        similarReturnRef.current = null
         setSelectedItem(item)
         setSeriesView(null)
         session.seriesView = null
+      }
+
+      /** Open a TMDB person from the detail page's credits. */
+      function openPerson(person) {
+        if (!person || !person.id) return
+        personReturnRef.current = null
+        void loadPerson(person)
+      }
+
+      async function loadPerson(person) {
+        if (!person || person.id === null || typeof person.id === 'undefined') return
+        if (personAbortRef.current) personAbortRef.current.abort()
+        const controller = new AbortController()
+        personAbortRef.current = controller
+        const loading = { person: person, status: 'loading', items: [], failure: null }
+        setPersonView(loading)
+        session.personView = loading
+        const params = new URLSearchParams()
+        params.set('source', 'tmdb')
+        params.set('id', String(person.id))
+        params.set('lang', languageForSearch(getLocale()))
+        const headers = { accept: 'application/json' }
+        if (keyRef.current) headers['x-mw-tmdb-key'] = keyRef.current
+        try {
+          const body = await callApi('/person?' + params.toString(), { headers, signal: controller.signal })
+          if (controller.signal.aborted) return
+          const found = body && body.person && typeof body.person === 'object' ? body.person : null
+          const errors = Array.isArray(body.errors) ? body.errors : []
+          if (!found) {
+            const failed = {
+              person: person,
+              status: 'error',
+              items: [],
+              failure: errors.length > 0 ? (errors[0].code || 'upstream_error') : 'upstream_error',
+            }
+            setPersonView(failed)
+            session.personView = failed
+            return
+          }
+          const items = Array.isArray(found.filmography) ? found.filmography : []
+          const view = {
+            person: found,
+            status: 'done',
+            items: items,
+            failure: errors.length > 0 ? (errors[0].code || 'upstream_error') : null,
+          }
+          setPersonView(view)
+          session.personView = view
+        } catch (error) {
+          if (controller.signal.aborted) return
+          const failed = {
+            person: person,
+            status: 'error',
+            items: [],
+            failure: error && error.code ? error.code : 'network',
+          }
+          setPersonView(failed)
+          session.personView = failed
+        }
+      }
+
+      /** Reload the open person page. */
+      function retryPerson() {
+        const view = personRef.current
+        if (!view || !view.person) return
+        void loadPerson(view.person)
+      }
+
+      /** Return from a person page to the title detail page. */
+      function closePerson() {
+        if (personAbortRef.current) personAbortRef.current.abort()
+        setPersonView(null)
+        session.personView = null
+      }
+
+      /** Open one filmography title, remembering to come back to the person page. */
+      function openPersonItem(item) {
+        if (!item) return
+        personReturnRef.current = personRef.current
+        similarReturnRef.current = null
+        setSelectedItem(item)
+        setPersonView(null)
+        session.personView = null
+      }
+
+      /** Open one similar title, remembering to come back to its parent detail. */
+      function openSimilarItem(item) {
+        if (!item) return
+        const current = selectedItem
+        if (current && String(current.source) === String(item.source) && String(current.id) === String(item.id)) return
+        similarReturnRef.current = current || null
+        setSelectedItem(item)
       }
 
       /** Open one of the Douban charts a title is listed in, straight from the detail. */
@@ -5450,6 +5917,7 @@ window.__ModuleLoader__.load({
         if (!ranking || !ranking.id) return
         const saved = selectedItem
         if (saved) chartDetailRef.current = saved
+        similarReturnRef.current = null
         setSelectedItem(null)
         void loadChartItems({
           id: 'collection:' + String(ranking.id),
@@ -5630,6 +6098,19 @@ window.__ModuleLoader__.load({
 
       function backToResults() {
         setSelectedItem(null)
+        if (similarReturnRef.current) {
+          const saved = similarReturnRef.current
+          similarReturnRef.current = null
+          setSelectedItem(saved)
+          return
+        }
+        if (personReturnRef.current) {
+          const saved = personReturnRef.current
+          personReturnRef.current = null
+          setPersonView(saved)
+          session.personView = saved
+          return
+        }
         if (seriesReturnRef.current) {
           const saved = seriesReturnRef.current
           seriesReturnRef.current = null
@@ -5697,7 +6178,7 @@ window.__ModuleLoader__.load({
         ? errors.filter(entry => entry && entry.source && sources[entry.source] && (activeSource === 'all' || entry.source === activeSource))
         : []
 
-      const scrollKey = scrollViewKey({ collectionView, seriesView, selectedItem, libraryOpen, chartView, channel })
+      const scrollKey = scrollViewKey({ collectionView, seriesView, personView, selectedItem, libraryOpen, chartView, channel })
 
       // One capture-phase listener on the page: scroll events do not bubble, but
       // capture still reaches this ancestor from either scroll container, so new
@@ -5780,11 +6261,12 @@ window.__ModuleLoader__.load({
         {
           ref: pageRef,
           className: 'mw-page',
-          'data-view': collectionView ? 'collection' : seriesView ? 'series' : selectedItem ? 'detail' : libraryOpen ? 'library' : chartView ? 'chart' : channel ? 'channel' : 'list',
+          'data-view': collectionView ? 'collection' : seriesView ? 'series' : personView ? 'person' : selectedItem ? 'detail' : libraryOpen ? 'library' : chartView ? 'chart' : channel ? 'channel' : 'list',
           onKeyDown: event => {
             if (event.key === 'Escape' && !settingsOpen) {
               if (collectionView) closeCollection()
               else if (seriesView) closeSeries()
+              else if (personView) closePerson()
               else if (selectedItem) backToResults()
               else if (libraryOpen) closeLibrary()
               else if (chartView) closeChart()
@@ -6016,6 +6498,14 @@ window.__ModuleLoader__.load({
               onRetry: retrySeries,
               onSelect: openSeriesItem,
             })
+            : personView
+            ? h(PersonPage, {
+              t: t,
+              view: personView,
+              onBack: closePerson,
+              onRetry: retryPerson,
+              onSelect: openPersonItem,
+            })
             : selectedItem
             ? h(DetailPage, {
               key: String(selectedItem.source) + '|' + String(selectedItem.id),
@@ -6024,6 +6514,8 @@ window.__ModuleLoader__.load({
               onBack: backToResults,
               onOpenCollection: openCollection,
               onOpenSeries: openSeries,
+              onOpenPerson: openPerson,
+              onOpenSimilar: openSimilarItem,
               onOpenRanking: openRanking,
               favorited: isSavedInLibrary(library, selectedItem),
               onToggleFavorite: toggleFavorite,

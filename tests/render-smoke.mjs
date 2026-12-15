@@ -380,6 +380,40 @@ const channelFilteredHtml = renderState('channel (filtered)', `{ source: 'all', 
 ])
 assert.ok(channelFilteredHtml.includes('aria-pressed="true"'), 'filtered view marks the selected sort')
 
+/* Contract v1.29: Douban's 探索 tab filters server-side, so it keeps the sort
+   chips 综合/评分/最新 (no 热度) and exposes kind chips 电影/剧集 only. */
+const CHANNEL_EXPLORE = {
+  source: 'douban',
+  category: 'explore',
+  categories: ['popular', 'movie', 'tv', 'explore', 'movie-lists', 'tv-lists'],
+  status: 'done',
+  items: [ITEMS[2], ITEMS[1], ITEMS[0]],
+  failure: null,
+  page: 1,
+  hasMore: true,
+}
+const channelExploreHtml = renderState('channel (explore)', `{ source: 'all', draft: '', data: null, phase: 'idle', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: ${JSON.stringify(CHANNEL_EXPLORE)}, channels: {} }`, [
+  ['data-view="channel"', 'explore channel view'],
+  ['豆瓣 · 探索', 'explore channel heading'],
+  ['class="mw-tabs"', 'explore category tabs'],
+  ['探索', 'explore tab label'],
+  ['class="mw-browse-controls"', 'explore filter controls'],
+  ['综合', 'explore default sort chip'],
+  ['评分', 'explore rating sort chip'],
+  ['最新', 'explore newest sort chip'],
+  ['class="mw-grid"', 'explore poster grid'],
+  ['mw-card-title', 'explore cards'],
+  ['加载更多', 'explore load-more control'],
+])
+const exploreToolsStart = channelExploreHtml.indexOf('class="mw-browse-tools"')
+const exploreTools = channelExploreHtml.slice(
+  exploreToolsStart,
+  channelExploreHtml.indexOf('mw-browse-divider', exploreToolsStart),
+)
+assert.ok(exploreTools.includes('评分') && exploreTools.includes('最新'), 'explore toolbar keeps the server-side sorts')
+assert.ok(!exploreTools.includes('热度'), 'explore toolbar hides the popularity sort')
+assert.ok(channelExploreHtml.includes('筛选'), 'explore tab keeps the filter toggle')
+
 const TMDB_CHANNEL = {
   source: 'tmdb',
   category: 'movie',
@@ -672,6 +706,7 @@ const detailHtml = renderState('detail', `{ source: 'all', draft: '星际穿越'
 assert.ok(detailHtml.includes('.mw-page:not([data-view=&quot;list&quot;]) .mw-toolbar'), 'detail: non-list view rule hides the search toolbar')
 assert.ok(!detailHtml.includes('max-width:72ch'), 'detail: overview text is no longer width capped')
 assert.ok(!detailHtml.includes('class="mw-item-credits"'), 'detail: no credits block without credit data')
+assert.ok(!detailHtml.includes('class="mw-similar"'), 'detail: no similar row before the data arrives')
 
 // Saving a title writes one localStorage record; the detail button flips to
 // 已收藏 and the header count picks the saved title up on the same render.
@@ -739,6 +774,167 @@ const detailCreditsHtml = renderState('detail (credits)', `{ source: 'all', draf
   ['一队探险家穿越虫洞。', 'overview still renders'],
 ])
 assert.ok(!detailCreditsHtml.includes('undefined'), 'credits: no undefined placeholders')
+
+// TMDB credits arrive with person ids, so the detail page links each director
+// and cast member into the person view; Douban/IMDb credits stay plain text.
+const detailClickableHtml = renderState('detail (clickable credits)', `{ source: 'all', draft: '星际穿越', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: ${JSON.stringify(ITEMS[0])}, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, details: { 'tmdb|157336': ${JSON.stringify({ collection: null, meta: null, year: 2014, credits: { directors: ['克里斯托弗·诺兰'], cast: ['马修·麦康纳'], people: [{ id: '525', name: '克里斯托弗·诺兰', role: 'director' }, { id: '3894', name: '马修·麦康纳', role: 'cast' }] } })} } }`, [
+  ['data-view="detail"', 'detail view'],
+  ['class="mw-credit-person"', 'clickable credit button'],
+  ['克里斯托弗·诺兰', 'clickable director name'],
+  ['马修·麦康纳', 'clickable cast name'],
+  ['class="mw-item-credits-names"', 'credits names slot'],
+])
+assert.strictEqual((detailClickableHtml.match(/class="mw-credit-person"/g) || []).length, 2, 'credits: both TMDB names are buttons')
+assert.ok(!detailClickableHtml.includes('class="mw-credit-sep"'), 'credits: single-name rows need no separator')
+
+// Per-title recommendations render as a card grid below the detail columns;
+// they reuse the shared result card and open like any other title.
+const SIMILAR_ROWS = {
+  'tmdb|157336': {
+    collection: null,
+    meta: null,
+    year: 2014,
+    credits: { directors: ['克里斯托弗·诺兰'], cast: ['马修·麦康纳'] },
+    similar: [
+      {
+        source: 'tmdb', id: '27205', title: '致命魔术', originalTitle: 'The Prestige',
+        year: 2006, kind: 'movie', rating: null, votes: null, overview: '', poster: null,
+        url: 'https://www.themoviedb.org/movie/27205',
+      },
+      {
+        source: 'douban', id: '1292052', title: '盗梦空间', originalTitle: 'Inception',
+        year: 2010, kind: 'movie', rating: 9.4, votes: 2000000, overview: '', poster: null,
+        url: 'https://movie.douban.com/subject/1292052/',
+      },
+    ],
+  },
+}
+const detailSimilarHtml = renderState('detail (similar)', `{ source: 'all', draft: '星际穿越', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: ${JSON.stringify(ITEMS[0])}, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, details: ${JSON.stringify(SIMILAR_ROWS)} }`, [
+  ['data-view="detail"', 'detail view'],
+  ['class="mw-similar"', 'similar section'],
+  ['mw-similar-head', 'similar heading row'],
+  ['相似作品', 'similar heading'],
+  ['共 2 部', 'similar count'],
+  ['mw-similar-grid', 'similar grid'],
+  ['致命魔术', 'first similar title'],
+  ['盗梦空间', 'second similar title'],
+  ['class="mw-card"', 'similar cards use the shared card'],
+])
+const similarStart = detailSimilarHtml.indexOf('class="mw-similar"')
+const similarEnd = detailSimilarHtml.indexOf('mw-torrents', similarStart)
+const detailSimilarBody = detailSimilarHtml.slice(similarStart, similarEnd > similarStart ? similarEnd : undefined)
+assert.strictEqual((detailSimilarBody.match(/class="mw-card"/g) || []).length, 2, 'similar: one card per recommended title')
+assert.ok(
+  detailSimilarHtml.indexOf('class="mw-similar"') > detailSimilarHtml.indexOf('class="mw-detail-layout"'),
+  'similar: renders below the detail columns',
+)
+
+// The row defaults to two grid rows; when the feed has more, an expand control
+// reveals the rest instead of dumping everything under the page.
+const SIMILAR_MANY = Array.from({ length: 14 }, (_, index) => ({
+  source: 'tmdb',
+  id: String(9000 + index),
+  title: '相似作品 ' + String(index + 1).padStart(2, '0'),
+  originalTitle: 'Similar ' + String(index + 1),
+  year: 2000 + index,
+  kind: 'movie',
+  rating: null,
+  votes: null,
+  overview: '',
+  poster: null,
+  url: 'https://www.themoviedb.org/movie/' + String(9000 + index),
+}))
+const SIMILAR_MANY_ROWS = {
+  'tmdb|157336': Object.assign({}, SIMILAR_ROWS['tmdb|157336'], { similar: SIMILAR_MANY }),
+}
+const detailSimilarManyHtml = renderState('detail (similar overflow)', `{ source: 'all', draft: '星际穿越', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: ${JSON.stringify(ITEMS[0])}, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, details: ${JSON.stringify(SIMILAR_MANY_ROWS)} }`, [
+  ['data-view="detail"', 'detail view'],
+  ['共 14 部', 'full similar count'],
+  ['class="mw-similar-more"', 'expand row'],
+  ['展开更多', 'expand label'],
+  ['aria-expanded="false"', 'expand starts collapsed'],
+  ['相似作品 01', 'first visible similar title'],
+  ['相似作品 12', 'last visible title of two rows'],
+])
+const manyStart = detailSimilarManyHtml.indexOf('class="mw-similar"')
+const manyEnd = detailSimilarManyHtml.indexOf('mw-torrents', manyStart)
+const detailSimilarManyBody = detailSimilarManyHtml.slice(manyStart, manyEnd > manyStart ? manyEnd : undefined)
+assert.strictEqual((detailSimilarManyBody.match(/class="mw-card"/g) || []).length, 12, 'similar: two rows rendered by default')
+assert.ok(!detailSimilarManyBody.includes('相似作品 14'), 'similar: later rows stay collapsed')
+
+// Opening a person shows the profile, biography and a filmography grid; the
+// back control returns to the title detail page.
+const PERSON_VIEW = {
+  status: 'done',
+  person: {
+    id: '525',
+    name: '克里斯托弗·诺兰',
+    profile: 'https://image.tmdb.org/t/p/w342/portrait.jpg',
+    biography: '英国导演，代表作《盗梦空间》《星际穿越》。',
+    birthday: '1970-07-30',
+    deathday: '',
+    placeOfBirth: 'London, England',
+    knownFor: 'Directing',
+    filmography: [],
+  },
+  items: [ITEMS[0], ITEMS[1], {
+    source: 'tmdb', id: '27205', title: '致命魔术', originalTitle: 'The Prestige', year: 2006,
+    kind: 'movie', rating: null, votes: null, overview: '', poster: null,
+    url: 'https://www.themoviedb.org/movie/27205',
+  }],
+  failure: null,
+}
+const personHtml = renderState('person', `{ source: 'all', draft: '', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: null, suggestions: ${JSON.stringify(SUGGESTIONS)}, channel: null, channels: {}, personView: ${JSON.stringify(PERSON_VIEW)} }`, [
+  ['data-view="person"', 'person view'],
+  ['mw-person-page', 'person page root'],
+  ['mw-person-name', 'person name heading'],
+  ['克里斯托弗·诺兰', 'person name'],
+  ['mw-person-bio', 'biography block'],
+  ['英国导演', 'biography copy'],
+  ['出生日期', 'birthday label'],
+  ['1970-07-30', 'birthday value'],
+  ['出生地', 'birthplace label'],
+  ['London, England', 'birthplace value'],
+  ['主要领域', 'known-for label'],
+  ['作品年表', 'filmography heading'],
+  ['共 3 部作品', 'filmography count'],
+  ['mw-person-films', 'filmography section'],
+  ['致命魔术', 'filmography-only title'],
+  ['mw-grid', 'filmography grid'],
+  ['mw-card', 'filmography cards'],
+])
+assert.ok(!personHtml.includes('data-empty="true"'), 'person: biography is not marked empty')
+assert.ok(personHtml.indexOf('mw-person-films') < personHtml.indexOf('致命魔术'), 'person: filmography renders inside the person page')
+assert.ok(!personHtml.includes('继续搜索'), 'person view is not the idle page')
+
+const EMPTY_PERSON = {
+  status: 'done',
+  person: null,
+  items: [],
+  failure: null,
+}
+const emptyPersonHtml = renderState('person (empty)', `{ source: 'all', draft: '', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: null, suggestions: null, channel: null, channels: {}, personView: ${JSON.stringify(EMPTY_PERSON)} }`, [
+  ['data-view="person"', 'person view'],
+  ['mw-person-page', 'person page root'],
+  ['mw-idle', 'empty person block'],
+  ['暂无影人信息', 'empty person copy'],
+])
+
+// A person with no biography or filmography still renders a stable page.
+const SPARSE_PERSON = {
+  status: 'done',
+  person: { id: '525', name: '克里斯托弗·诺兰', profile: null, biography: '', birthday: '', deathday: '', placeOfBirth: '', knownFor: '', filmography: [] },
+  items: [],
+  failure: null,
+}
+const sparsePersonHtml = renderState('person (sparse)', `{ source: 'all', draft: '', data: ${JSON.stringify(DATA)}, phase: 'done', failure: null, selectedItem: null, suggestions: null, channel: null, channels: {}, personView: ${JSON.stringify(SPARSE_PERSON)} }`, [
+  ['data-view="person"', 'person view'],
+  ['mw-person-name', 'person name heading'],
+  ['克里斯托弗·诺兰', 'person name'],
+  ['暂无生平简介', 'missing biography copy'],
+  ['作品年表', 'filmography heading'],
+])
+assert.ok(sparsePersonHtml.includes('data-empty="true"'), 'sparse person: biography is marked empty')
 
 // A TMDB movie that belongs to a franchise shows the collection block; the
 // details cache supplies it in this offline render (the real page fetches
@@ -982,6 +1178,10 @@ console.log('  detail favorited:', favoritedDetailHtml.length, 'chars')
 console.log('  library      :', libraryHtml.length, 'chars')
 console.log('  library empty:', emptyLibraryHtml.length, 'chars')
 console.log('  detail series:', detailSeriesHtml.length, 'chars')
+console.log('  detail clickable credits:', detailClickableHtml.length, 'chars')
+console.log('  person       :', personHtml.length, 'chars')
+console.log('  person empty :', emptyPersonHtml.length, 'chars')
+console.log('  person sparse:', sparsePersonHtml.length, 'chars')
 console.log('  detail rankings:', detailRankingsHtml.length, 'chars')
 console.log('  series       :', seriesHtml.length, 'chars')
 console.log('  detail+torr  :', torrentHtml.length, 'chars')

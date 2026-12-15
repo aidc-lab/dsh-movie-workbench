@@ -1231,3 +1231,143 @@ error code.
 - The render smoke suite seeds the key directly and covers an empty library,
   one saved row (standard back button, closed ⋯ menu, no standalone remove
   control), the detail 收藏/已收藏 state and the header count badge.
+
+## v1.27 — person view (TMDB)
+
+A TMDB title's director and cast names link into a person page; this adds one
+Host route and one additive field, no new error codes.
+
+- `GET /person?source=tmdb&id=&lang=`. `source` is required and must be `tmdb`
+  (`bad_source`); `id` is required and must be 1–12 digits (`empty_id`,
+  `bad_id`); `lang` defaults to `zh-CN`. Every valid request answers HTTP 200
+  with `{ ok, source: 'tmdb', id, lang, tookMs, person, errors }`; a missing
+  credential is a `tmdb_key_missing` entry in `errors` with `person: null`, not
+  a 5xx.
+- `person` shape: `{ id, name, profile, biography, birthday, deathday,
+  placeOfBirth, knownFor, filmography }`. `id`/`name` are strings, `profile` is
+  an image-host URL or `null`, the text fields are trimmed strings (`''` when
+  absent) and `filmography` is always an array.
+- Upstream: `GET /3/person/<id>?language=&append_to_response=combined_credits`.
+  Only `movie`/`tv` credit rows with an id and a title are kept; cast rows are
+  collected before crew rows and de-duplicated by `media_type:id` (so a title
+  where the person both acted and directed appears once, as a cast row).
+- A `filmography` row is a regular result row (`source: 'tmdb'` plus `id`,
+  `title`, `originalTitle`, `year`, `kind`, `rating`, `votes`, `overview`,
+  `poster`, `url`) with three extra fields: `creditType` (`cast` | `crew`),
+  `role` (the character for cast, the job for crew, `''` when unknown) and
+  `episodeCount` (a positive integer for cast TV rows, otherwise `null`).
+  Rows are sorted by release year newest first (`null` years last) and capped at
+  80 entries.
+- `/detail` for TMDB gains `credits.people`, an additive array of
+  `{ id, name, role: 'director' | 'cast' }` (capped at 5 directors and 10 cast
+  members, de-duplicated by role and id). `credits.directors` and
+  `credits.cast` keep their string-array shape; 豆瓣 and IMDb details are
+  unchanged and carry no `people` field.
+- The browser renders a person page keyed by `personView` (`{ status, person,
+  items, failure }`) with the profile image, name, known-for / birthday /
+  birthplace / deathday meta, biography and a filmography grid. The back
+  control returns to the title detail page; opening a filmography row opens its
+  detail page and returning restores the person page. Scroll memory uses the
+  `person:<id>` key. When TMDB is disabled the open person page closes through
+  the usual disabled-source guard.
+- Credits are clickable only when a matching `credits.people` entry exists, so
+  豆瓣/IMDb titles and cached details from before v1.27 still render plain text.
+- `tests/person-smoke.mjs` covers the normalizer (sorting, de-duplication, cap,
+  invalid rows, fallbacks, `credits.people`); `tests/render-smoke.mjs` covers
+  the person page (done / empty / sparse) and clickable TMDB credits.
+
+## v1.28 — similar titles
+
+The detail page gains a "more like this" row; this adds one Host route and no
+new result-row fields or error codes.
+
+- `GET /similar?source=&id=&kind=&lang=&limit=`. `source` is required and must
+  be `tmdb` or `douban` (`bad_source`); `id` is required and must be 1–12
+  digits (`empty_id`, `bad_id`); `kind` defaults to `movie` and must be
+  `movie` or `tv` (`bad_kind`); `lang` defaults to `zh-CN`; `limit` is
+  clamped to 1–30 and defaults to the panel's result limit (12). Every valid
+  request answers HTTP 200 with
+  `{ ok, source, id, kind, lang, tookMs, items, errors }`; a missing TMDB
+  credential is a `tmdb_key_missing` entry in `errors` with `items: []`, not a
+  5xx.
+- Upstream TMDB: `/3/movie/<id>/recommendations` or `/3/tv/<id>/recommendations`
+  first; when that list is empty the route asks `/3/similar` on the same base.
+  The payload's `results` are normalized with the requested `kind` (the rows
+  omit `media_type`), de-duplicated by id and capped at `limit`.
+- Upstream Douban: `/rexxar/api/v2/movie/<id>/recommendations?for_mobile=1`
+  (or the `tv` path for TV subjects), which returns a bare JSON array. Rows
+  re-use the mobile recommendation normalizer, including the `card_subtitle`
+  release-year fallback; malformed rows are dropped, ids de-duplicated and the
+  list capped at `limit`.
+- Every row is a regular result row (`source`, `id`, `title`,
+  `originalTitle`, `year`, `kind`, `rating`, `votes`, `overview`, `poster`,
+  `url`). `kind` is filled from the request, so the same TMDB payload can be
+  read as movies or TV.
+- The browser fetches the row only for TMDB and Douban details; the cache entry
+  is `session.details[source|id].similar` (an array). A successful empty
+  response is cached, a missing TMDB credential is not cached so saving a key
+  in Settings can fill the row on the next visit, and a failed request falls
+  back to no row. IMDb details have no per-title endpoint here and stay empty.
+  The client requests `limit=30` so there is material to expand, and the
+  section renders only when the array is non-empty. It shows two grid rows by
+  default (the column count is measured from the rendered grid, so a resized
+  panel keeps the two-row rule); when more rows exist a `展开更多 / Show more`
+  control toggles the remaining cards and `收起 / Show less` collapses them
+  again. Each card opens that title's detail page and Back restores the parent
+  detail page and its scroll.
+- `tests/similar-smoke.mjs` covers both normalizers (kind fill, de-duplication,
+  cap, invalid rows, Douban year fallback); `tests/render-smoke.mjs` covers the
+  rendered row, the two-row default and the collapsed overflow, and
+  `scripts/dev-server.mjs` exercises the route's validation plus the live
+  Douban feed.
+
+## v1.29 — Douban 探索 browse category
+
+- `GET /browse?source=douban&category=explore&page=&sort=&minRating=&kind=`
+  adds a fourth Douban browse category, `explore`, to the existing
+  `popular`, `movie` and `tv` tabs. The Host's `/browse` envelope now reports
+  `categories: ["popular","movie","tv","explore"]` for Douban. The envelope is
+  unchanged otherwise: HTTP 200, `{ ok, source, category, page, pageSize,
+  categories, items, hasMore, errors }`.
+- The explore category reuses the existing browse filter params. `sort`
+  defaults to `default` and maps to Douban's sort code: `default`/`votes` → `U`,
+  `rating` → `S`, `year` → `T`. `kind` maps to the `tags` base value (`all` and
+  `movie` → `电影`, `tv` → `电视剧`). `minRating` maps to `range=<min>,10`.
+  `decade` is accepted by the shared parser but has no effect: Douban's explore
+  search has no usable decade tags (the decade values that exist return empty
+  pages), so the client hides the decade group on this tab and a decade value
+  never reaches upstream.
+- Upstream is the desktop search
+  `https://movie.douban.com/j/new_search_subjects?sort=&range=&tags=&start=`,
+  which pages through the whole catalog instead of the 500-row mobile
+  recommendation cap. One Host page is one upstream page of 20 rows
+  (`start = (page - 1) * 20`) and is bounded by the usual
+  `MAX_BROWSE_PAGE = 100` → at most 2000 rows.
+- Each upstream page is cached in the Host for 10 minutes (120 entries),
+  de-duplicated by subject id after normalization, and shared through a
+  single-flight map: concurrent requests for the same signature wait for one
+  upstream call. Upstream calls are serialized with a minimum gap of 1200 ms
+  because the endpoint throttles bursts with a bot check. Responses are
+  normalized into regular result rows: `source: 'douban'`, `id`, `title`,
+  `originalTitle`, `year: null`, `kind` from the category, `rating` from the
+  row, `votes: null`, `overview: ''`, `poster` through the `/image` allowlist
+  and the subject page `url`. The detail route fills the year and synopsis
+  later. Malformed rows (no id/title) are dropped.
+- Throttling is a contract error, not a 5xx: a 403/429 response or Douban's
+  `{ r: 1, msg: "…" }` bot-check body surfaces as a `rate_limited` entry in
+  `errors` with HTTP 200 (the request parses fine). The client renders the
+  `error.rate_limited` copy and the user retries; cached pages keep working.
+- Client behavior: the Douban channel shows a `探索 / Explore` tab
+  (`browse.explore`). On that tab the sort chips are `综合 / 评分 / 最新`
+  (no `热度`, which duplicates the default sort upstream), the kind chips are
+  `电影 / 剧集` (no `全部`), and the decade group is hidden. `kind` filtering
+  is server-side, so the tab keeps the filter toolbar and active-filter badge.
+  Switching tabs resets the filters to the defaults, as on the other browse
+  tabs. "Load more" requests the next Host page until `hasMore` is false.
+- `tests/explore-smoke.mjs` covers the request mapping, the normalizer, the
+  cache / single-flight / throttle path, the `rate_limited` and
+  `upstream_error` degradation and the `/browse` route wiring;
+  `tests/render-smoke.mjs` covers the explore tab, its toolbar chips and the
+  hidden popularity/decade choices; `scripts/dev-server.mjs` checks the live
+  explore page (a `rate_limited` envelope is accepted there because the public
+  endpoint throttles).
