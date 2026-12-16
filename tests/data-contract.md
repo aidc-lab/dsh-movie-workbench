@@ -17,13 +17,14 @@ export const inject = ['webServer']
 export function apply(ctx, config) { /* registers ONE prefix route */ }
 ```
 
-Route base: `/movie-workbench/api` (single `kind: 'prefix'` registration on
-`ctx.webServer.register`, disposed through `ctx.effect`). The handler receives
-Node `IncomingMessage` / `ServerResponse`.
+Route base: `/movie-workbench/api` (single `kind: 'prefix'` registration with
+`auth: 'required'` on `ctx.webServer.register`, disposed through `ctx.effect`).
+The handler receives Node `IncomingMessage` / `ServerResponse`.
 
-Every request is admitted by the profile's DSH `connection` service before the
-data layer runs (v1.19); unauthenticated and cross-origin requests are refused.
-The routes are same-origin only and send no CORS grant. Supported routes:
+Every request is admitted by the DSH web server's route authentication before
+the data layer runs (v1.19, moved into the web server in v1.30); unauthenticated
+and cross-origin requests are refused before the plugin handler runs. The routes
+are same-origin only and send no CORS grant. Supported routes:
 
 ### `GET /movie-workbench/api/status`
 
@@ -105,6 +106,10 @@ Stable `code` values the client localizes:
 `empty_query`, `bad_source`, `empty_id`, `bad_id`, `tmdb_key_missing`,
 `tmdb_unauthorized`, `upstream_error`, `timeout`, `unauthorized`, `forbidden`,
 `access_unavailable`, `internal_error`.
+
+Since v1.30 the admission refusals (`401`/`403`/`503`) are plain-text responses
+written by the DSH web server, not JSON envelopes; the client maps those status
+codes onto the `unauthorized` / `forbidden` / `access_unavailable` copy.
 
 ### `GET /movie-workbench/api/image?url=<encoded absolute https URL>`
 
@@ -1371,3 +1376,30 @@ new result-row fields or error codes.
   hidden popularity/decade choices; `scripts/dev-server.mjs` checks the live
   explore page (a `rate_limited` envelope is accepted there because the public
   endpoint throttles).
+
+## v1.30 — web-server route admission
+
+DSH moved browser admission onto the web server's route registration and
+removed `connection.requestRejection()` (upstream change: v0.2.2-rc.2). The
+plugin no longer calls the `connection` service at all:
+
+- `index.js` registers `/movie-workbench/api` as `{ kind: 'prefix', path,
+  auth: 'required', handler }`. `'required'` is the server's default and keeps
+  the v1.19 boundary: unauthenticated (`401`) and untrusted-origin (`403`)
+  requests are refused by the DSH web server before `handler` runs; when route
+  authentication is unavailable the server answers `503`. The data layer is
+  never invoked for a refused request.
+- `lib/host/access.js` and the `createAdmission` barrel export are removed.
+  The route handler forwards straight to `createHandler`, which stays
+  transport-free.
+- Admission refusals are plain-text (`unauthorized` / `forbidden` /
+  `authentication unavailable`) with `cache-control: no-store`, not JSON
+  envelopes. The client still surfaces the same localized copy: `callApi`
+  maps a non-JSON `401` → `unauthorized`, `403` → `forbidden`, `503` →
+  `access_unavailable`, and any other non-envelope response → `network`.
+- The no-CORS and `OPTIONS` → `405` behaviour is unchanged; the routes still
+  send no `access-control-*` headers.
+- `tests/access-smoke.mjs` now checks the route registration (`kind`, `path`,
+  `auth: 'required'`), that the handler reaches the data layer without a
+  `connection` service, and the same-origin response policy. It no longer
+  imports `createAdmission`.

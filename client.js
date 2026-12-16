@@ -943,7 +943,16 @@ window.__ModuleLoader__.load({
         body = null
       }
       if (!response.ok || !body || body.ok !== true) {
-        const code = body && typeof body.code === 'string' ? body.code : 'network'
+        /* The web server's own admission refusal is plain text, not a JSON
+           envelope; keep those statuses mapped to their user-facing copy. */
+        const statusCode = response.status === 401
+          ? 'unauthorized'
+          : response.status === 403
+            ? 'forbidden'
+            : response.status === 503
+              ? 'access_unavailable'
+              : 'network'
+        const code = body && typeof body.code === 'string' ? body.code : statusCode
         throw failure(code)
       }
       return body

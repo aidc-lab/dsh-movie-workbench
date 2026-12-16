@@ -1,4 +1,4 @@
-import { createAdmission, createHandler } from './lib/host.js'
+import { createHandler } from './lib/host.js'
 
 /** Host services this plugin needs: the named-route HTTP carrier. */
 export const inject = ['webServer']
@@ -24,7 +24,9 @@ function readService(ctx, name) {
  * Register the movie-workbench HTTP route on the DSH web server.
  *
  * One `prefix` registration owns `/movie-workbench/api` (and everything under
- * it) and is disposed through `ctx.effect` with the plugin fiber.
+ * it) and is disposed through `ctx.effect` with the plugin fiber. The route
+ * keeps the web server's default `auth: 'required'` admission, so the Host
+ * rejects unauthenticated or cross-origin requests before the data layer runs.
  *
  * @param {object} ctx Host plugin context (injects `webServer`)
  * @param {object} [config] plugin row config: `tmdbApiKey`, `maxResults`,
@@ -44,13 +46,12 @@ export function apply(ctx, config) {
       }
     },
   })
-  const admitRequest = createAdmission(() => readService(ctx, 'connection'))
   ctx.effect(() => {
     const dispose = ctx.webServer.register({
       kind: 'prefix',
       path: '/movie-workbench/api',
+      auth: 'required',
       handler: (req, res) => {
-        if (!admitRequest(req, res)) return
         void handler(req, res)
       },
     })

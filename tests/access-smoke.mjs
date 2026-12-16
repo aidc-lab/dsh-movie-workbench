@@ -1,15 +1,18 @@
 /**
- * Offline tests for DSH browser admission and the same-origin response policy.
+ * Offline tests for the production route admission and the same-origin
+ * response policy.
  *
- * The production boundary is `index.js`: it asks the profile's `connection`
- * service to check each request before the data layer runs. These tests use a
- * fake `connection` service and Node-style request/response pairs so the
- * 401/403/503 paths and the route wiring stay covered without a DSH process.
+ * DSH's web server owns browser authentication: a registered route keeps the
+ * default `auth: 'required'` admission, so the Host refuses unauthenticated or
+ * cross-origin requests before the plugin handler runs. `index.js` only has to
+ * register the prefix route with that admission and hand requests to the data
+ * layer. These tests keep the route wiring and the transport-free handler
+ * contract covered without a DSH process.
  *
  * Run via `make smoke` or `node tests/access-smoke.mjs`.
  */
 import assert from 'node:assert/strict'
-import { createAdmission, createHandler } from '../lib/host.js'
+import { createHandler } from '../lib/host.js'
 import { apply } from '../index.js'
 
 const tests = []
@@ -58,52 +61,6 @@ function bodyOf(res) {
   }
 }
 
-// --- admission guard -------------------------------------------------------
-
-{
-  const res = response()
-  const admitted = createAdmission(() => undefined)(request(), res)
-  check('missing connection refuses with 503', admitted === false && res.status === 503, String(res.status))
-  check('missing connection returns access_unavailable', bodyOf(res)?.code === 'access_unavailable')
-  check('refusal does not grant CORS', res.headers?.['access-control-allow-origin'] === undefined)
-}
-
-{
-  const res = response()
-  const admitted = createAdmission(() => ({ requestRejection: () => 401 }))(request(), res)
-  check('unauthenticated connection is refused with 401', admitted === false && res.status === 401, String(res.status))
-  check('401 body is unauthorized', bodyOf(res)?.code === 'unauthorized')
-}
-
-{
-  const res = response()
-  const admitted = createAdmission(() => ({ requestRejection: () => 403 }))(request(), res)
-  check('untrusted origin is refused with 403', admitted === false && res.status === 403, String(res.status))
-  check('403 body is forbidden', bodyOf(res)?.code === 'forbidden')
-}
-
-{
-  const res = response()
-  const admitted = createAdmission(() => ({
-    requestRejection: () => {
-      throw new Error('broken service')
-    },
-  }))(request(), res)
-  check('throwing requestRejection refuses with 503', admitted === false && res.status === 503, String(res.status))
-}
-
-{
-  const res = response()
-  const admitted = createAdmission(() => ({ requestRejection: () => 'unexpected' }))(request(), res)
-  check('unexpected rejection value refuses with 503', admitted === false && res.status === 503, String(res.status))
-}
-
-{
-  const res = response()
-  const admitted = createAdmission(() => ({ requestRejection: () => undefined }))(request(), res)
-  check('admitted request proceeds untouched', admitted === true && res.status === 0 && res.body === null)
-}
-
 // --- same-origin HTTP policy ----------------------------------------------
 
 {
@@ -128,10 +85,9 @@ function bodyOf(res) {
 
 {
   let route
-  let rejection = 401
   const ctx = {
-    get(name) {
-      return name === 'connection' ? { requestRejection: () => rejection } : undefined
+    get() {
+      return undefined
     },
     effect(callback) {
       callback()
@@ -147,16 +103,13 @@ function bodyOf(res) {
 
   apply(ctx, {})
   check('plugin registers the API prefix', route?.path === '/movie-workbench/api' && route?.kind === 'prefix')
+  check('production route keeps required browser admission', route?.auth === 'required', String(route?.auth))
 
-  const refused = response()
-  route.handler(request(), refused)
-  check('production route admits before the handler', refused.status === 401 && bodyOf(refused)?.code === 'unauthorized')
-
-  rejection = undefined
   const allowed = response()
   route.handler(request(), allowed)
   await new Promise(resolve => setTimeout(resolve, 0))
-  check('authenticated request reaches the data layer', allowed.status === 200 && bodyOf(allowed)?.ok === true, String(allowed.status))
+  check('admitted request reaches the data layer', allowed.status === 200 && bodyOf(allowed)?.ok === true, String(allowed.status))
+  check('handled response does not grant CORS', allowed.headers?.['access-control-allow-origin'] === undefined)
 }
 
 console.log(`\n${tests.length - failures.length}/${tests.length} access checks passed`)

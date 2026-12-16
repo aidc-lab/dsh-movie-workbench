@@ -4,7 +4,7 @@ DSH plugin ("影视工作台"): a Host HTTP route plus a browser panel that sear
 
 ## Architecture
 
-- `index.js` is the Host entry: `inject = ['webServer']`, one `prefix` route `/movie-workbench/api` registered through `ctx.effect`. Every request is admitted through `ctx.get('connection').requestRejection(req)` before `createHandler`; keep that wrapper around new routes. `llm` / `agentDefaultModel` are optional `ctx.get()` services, so the plugin must load in profiles without the AI stack.
+- `index.js` is the Host entry: `inject = ['webServer']`, one `prefix` route `/movie-workbench/api` registered through `ctx.effect` with `auth: 'required'`. The DSH web server owns browser admission (401/403/503 before the handler runs); never re-implement requestRejection in the plugin. `llm` / `agentDefaultModel` are optional `ctx.get()` services, so the plugin must load in profiles without the AI stack.
 - `lib/host.js` and `lib/providers.js` are public barrels; implementations live in `lib/host/` (router, config, params, pick, route modules) and `lib/providers/` (tmdb, imdb, douban, torrents, shared core). Import through the barrels.
 - `client.js` is the whole browser half. The DSH loader expects one classic script: `window.__ModuleLoader__.load({ id: 'dsh-movie-workbench', ... })`, no top-level import/export, no JSX, `require('react')` only. CSS is one inline string injected as a `<style>` element.
 - The page is one component that switches views via `data-view` (collection → series → chart → detail → channel → list). View state lives in a module-scoped `session` object so switching sidebar panels restores the last screen; add new persistent view state there.
@@ -17,7 +17,7 @@ DSH plugin ("影视工作台"): a Host HTTP route plus a browser panel that sear
 - `make check` — `node --check` every source. New files under `lib/host/` or `lib/providers/` are picked up by Makefile wildcards; other new source files must be added to `SOURCES`.
 - `make smoke` (alias `make test`) — `check` plus all offline tests.
 - `node tests/client-smoke.mjs`, `node tests/render-smoke.mjs`, `node tests/access-smoke.mjs`, `node tests/torrent-smoke.mjs`, `node tests/pick-smoke.mjs` — run one test; plain Node scripts with no framework or filters.
-- `make live` — network end-to-end harness for every Host route. It starts an ephemeral server, runs checks, then exits (it is not a dev server). It clears `TMDB_API_KEY` to exercise the keyless path. Use it for host/provider changes; smoke covers `/pick`, `/models`, the admission guard and the client.
+- `make live` — network end-to-end harness for every Host route. It starts an ephemeral server, runs checks, then exits (it is not a dev server). It clears `TMDB_API_KEY` to exercise the keyless path. Use it for host/provider changes; smoke covers `/pick`, `/models`, the route admission registration and the client.
 - `make pack` — dry-run of published files. `package.json` `files` is a whitelist: new runtime files outside `lib/`, `client.js`, etc. must be added.
 - `make install` / `make uninstall` — `dsh plugin --profile desktop ...`; fully quit DSH Desktop first and keep `pnpm` on `PATH`.
 - `README.md` and `README.zh.md` are maintained together; update both for user-visible changes.
