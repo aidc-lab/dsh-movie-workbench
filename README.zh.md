@@ -12,7 +12,10 @@ DSH **影视工作台**：在一个页面里检索 **TMDB**、**IMDb** 和 **豆
 - **多源搜索** — 同时检索 TMDB、IMDb 和豆瓣，结果按来源分组。
 - **热门与渠道浏览** — 首页热门行，以及各来源的渠道页、分类标签和无限加载；豆瓣、TMDB 和 IMDb 三页支持排序与筛选。
 - **豆瓣榜单** — 电影与剧集的官方、年度和类型榜单，以及电影冷门佳作。
+- **豆瓣探索** — 豆瓣渠道新增「探索」标签，走豆瓣网页版探索搜索，翻页可越过移动端推荐流 500 条上限；支持综合/评分/最新排序、电影/剧集与最低评分筛选。Host 端做了缓存、串行限速与风控降级，被豆瓣限流时会提示「稍后再试」。
 - **详情页** — 简介、元数据、导演与主演、相关作品与榜单收录。
+- **相似作品** — TMDB 和豆瓣详情页增加「相似作品」，默认显示两行，点「展开更多」看全部；点卡片进入该作品详情页，返回时回到原来的详情页。
+- **影人页** — 详情页的 TMDB 导演/主演姓名可点击，进入影人的资料、生平与作品年表；点作品进入该作品的详情页，返回时回到影人页。
 - **个人片库** — 在详情页一键「收藏」，页头书签按钮进入「我的片库」；片库只保存在本机浏览器（`dsh-movie-workbench.library`）。
 - **返回原位置** — 返回来源页（结果列表、渠道、榜单、合集或系列）时，恢复到你离开时的滚动位置。
 - **BT 资源** — 搜索、排序、复制磁力链接和打开来源页。
@@ -65,12 +68,14 @@ Host 端（`index.js` + `lib/`）只有一个前缀路由 `/movie-workbench/api`
 | `GET /status` | 各渠道是否已配置凭据 |
 | `GET /search?q=&source=&lang=` | 分发到所选渠道并返回归一化结果 |
 | `GET /trending?source=&lang=&limit=` | 推荐行，或单个渠道的更长列表 |
-| `GET /browse?source=&category=&page=&cursor=&lang=&sort=&decade=&minRating=&kind=` | 渠道浏览分类的一页（20 条），豆瓣/TMDB/IMDb 可选排序与筛选；返回 `hasMore` 与 IMDb 的不透明 `next` 游标用于无限加载 |
+| `GET /browse?source=&category=&page=&cursor=&lang=&sort=&decade=&minRating=&kind=` | 渠道浏览分类的一页（20 条），豆瓣/TMDB/IMDb 可选排序与筛选；返回 `hasMore` 与 IMDb 的不透明 `next` 游标用于无限加载。豆瓣另接受 `category=explore`，走深度探索搜索（综合/评分/最新排序，`kind` 与 `minRating` 转成上游参数），可能返回 `rate_limited` 错误项 |
 | `GET /charts?source=douban&kind=movie\|tv` | 单个榜单目录：`movie`（默认）含 3 个官方榜单（实时元数据）+ 10 个年度榜单（2025–2021 的高分/热门）+ 27 个类型冷门佳作 + 54 个分类题材榜单（共 94 个）；`tv` 含 3 个官方 + 10 个年度 + 54 个分类题材榜单（共 67 个，无冷门佳作） |
 | `GET /chart?source=douban&id=&start=&count=` | 某个榜单的一页按排名条目；`id` 为官方榜单 id、`year:<年份>:<S 或 U>`、`hidden:<类型>`、`genre:<类型>:<S 或 U>`，以及剧集形式 `tv-year:<年份>:<S 或 U>` / `tv-genre:<类型>:<S 或 U>`（S 高分经典，U 近期热门） |
-| `GET /detail?source=douban\|tmdb\|imdb&id=` | 豆瓣条目的简介、元数据（国家/地区、分类、片长）与导演/主演，或 TMDB 电影所属的合集信息，或 IMDb 条目的元数据 |
+| `GET /detail?source=douban\|tmdb\|imdb&id=` | 豆瓣条目的简介、元数据（国家/地区、分类、片长）与导演/主演，或 TMDB 电影所属的合集信息（`credits.people` 附带人物 id），或 IMDb 条目的元数据 |
 | `GET /collection?source=tmdb&id=` | TMDB 合集里的全部作品（归一化电影结果） |
 | `GET /series?source=imdb&id=` | 单个 IMDb 条目的相关系列（前作 / 续作 / 衍生），按上映年份排序 |
+| `GET /similar?source=tmdb\|douban&id=&kind=&lang=&limit=` | 单个作品的相似推荐（归一化结果行）；TMDB 先取 `recommendations` 再回退 `similar`，豆瓣读取移动端单作品推荐流；`kind` 为 `movie`（默认）或 `tv` |
+| `GET /person?source=tmdb&id=&lang=` | 单个 TMDB 影人：资料、生平与电影/剧集合并的作品年表（年份倒序，最多 80 条），作品行复用归一化结果并附加 `creditType` / `role` / `episodeCount` |
 | `GET /chart?source=douban&id=collection:<id>` | 豆瓣条目收录的某个官方榜单，返回结构与其他榜单一致 |
 | `GET /torrents?q=&alt=&source=&limit=&page=` | BT 资源搜索；返回一页结果（`page` 1–20）及 `hasMore` 供下滑加载 |
 | `GET /models` | Profile 的 LLM 提供商所提供的模型，以及当前 Profile 选中的模型 |

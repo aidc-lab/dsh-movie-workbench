@@ -21,6 +21,8 @@
  *   /detail?source=imdb&id=<tt-id>            (v1.15 IMDb metadata)
  *   /collection?source=tmdb&id=<id>           (v1.13 collection parts)
  *   /series?source=imdb&id=<ttid>             (v1.14 IMDb connection chain)
+ *   /person?source=tmdb&id=<id>               (v1.27 person profile + filmography)
+ *   /similar?source=tmdb|douban&id=<id>        (v1.28 per-title recommendations)
  *   /image?url=<Douban poster from the Douban search>   (expects 200 image/*)
  *   /image?url=<disallowed host>              (expects 400)
  *
@@ -38,10 +40,13 @@ import { createHandler, parsePickResponse } from '../lib/host.js'
 import {
   DEFAULT_USER_AGENT,
   IMDB_TRENDING_SEEDS,
+  normalizeDoubanSimilar,
   normalizeImdbDetail,
   normalizeTmdbBrowseItem,
   normalizeTmdbCollection,
   normalizeTmdbMovieDetail,
+  normalizeTmdbPerson,
+  normalizeTmdbSimilar,
 } from '../lib/providers.js'
 
 // Make the missing-credential case deterministic in this dev harness only.
@@ -625,7 +630,7 @@ async function main() {
         browseDouban.body?.page === 1 &&
         browseDouban.body?.pageSize === 20 &&
         Array.isArray(browseDouban.body?.categories) &&
-        browseDouban.body.categories.join(',') === 'popular,movie,tv' &&
+        browseDouban.body.categories.join(',') === 'popular,movie,tv,explore' &&
         browseDoubanItems.length === 20 &&
         browseDoubanItems.every(isNormalizedResult) &&
         browseDoubanItems.every((row) => row.source === 'douban' && row.kind === 'movie') &&
@@ -701,6 +706,33 @@ async function main() {
       'Douban browse with an unknown sort -> 400 bad_filter',
       browseDoubanBadFilter.response.status === 400 && browseDoubanBadFilter.body?.code === 'bad_filter',
       `HTTP ${browseDoubanBadFilter.response.status}, code=${browseDoubanBadFilter.body?.code}`,
+    )
+
+    /* Contract v1.29: the 探索 tab pages through Douban's deep explore search.
+       That endpoint throttles bursts, so a rate_limited envelope is a legitimate
+       outcome here; retry once after the cooldown before settling. */
+    let browseExplore = await getJson(`${api}/browse?source=douban&category=explore&page=1`)
+    if (Array.isArray(browseExplore.body?.errors) && browseExplore.body.errors.some((error) => error.code === 'rate_limited')) {
+      await new Promise((resolve) => setTimeout(resolve, 3000))
+      browseExplore = await getJson(`${api}/browse?source=douban&category=explore&page=1`)
+    }
+    const exploreItems = Array.isArray(browseExplore.body?.items) ? browseExplore.body.items : []
+    const exploreErrors = Array.isArray(browseExplore.body?.errors) ? browseExplore.body.errors : []
+    const exploreRateLimited = exploreErrors.some((error) => error.code === 'rate_limited')
+    check(
+      'GET /browse?source=douban&category=explore&page=1 -> 20 deep rows (or a rate_limited envelope)',
+      browseExplore.response.status === 200 &&
+        browseExplore.body?.ok === true &&
+        browseExplore.body?.category === 'explore' &&
+        (exploreRateLimited ||
+          (exploreItems.length === 20 &&
+            exploreItems.every(isNormalizedResult) &&
+            exploreItems.every((row) => row.source === 'douban' && row.kind === 'movie') &&
+            browseExplore.body?.hasMore === true &&
+            exploreErrors.length === 0)),
+      exploreRateLimited
+        ? `rate_limited after retry, msg=${exploreErrors[0]?.message}`
+        : `${exploreItems.length} row(s), hasMore=${browseExplore.body?.hasMore}`,
     )
 
     const browseImdbFeatured = await getJson(`${api}/browse?source=imdb&category=featured&page=1`)
@@ -1264,6 +1296,208 @@ async function main() {
       'series with an unsupported source -> 400 bad_source',
       seriesBadSource.response.status === 400 && seriesBadSource.body?.code === 'bad_source',
       `HTTP ${seriesBadSource.response.status}, code=${seriesBadSource.body?.code}`,
+    )
+
+    /* ---------------- /person TMDB (contract v1.27) ---------------- */
+    const personNoKey = await getJson(`${api}/person?source=tmdb&id=525`)
+    check(
+      'person source=tmdb without a credential -> 200 ok:true, person null, tmdb_key_missing',
+      personNoKey.response.status === 200 &&
+        personNoKey.body?.ok === true &&
+        personNoKey.body?.source === 'tmdb' &&
+        personNoKey.body?.person === null &&
+        typeof personNoKey.body?.lang === 'string' &&
+        personNoKey.body?.errors?.[0]?.code === 'tmdb_key_missing',
+      `HTTP ${personNoKey.response.status}, code=${personNoKey.body?.errors?.[0]?.code}`,
+    )
+    const personNoSource = await getJson(`${api}/person?id=525`)
+    check(
+      'person without source -> 400 bad_source',
+      personNoSource.response.status === 400 && personNoSource.body?.code === 'bad_source',
+      `HTTP ${personNoSource.response.status}, code=${personNoSource.body?.code}`,
+    )
+    const personBadSource = await getJson(`${api}/person?source=douban&id=525`)
+    check(
+      'person with an unsupported source -> 400 bad_source',
+      personBadSource.response.status === 400 && personBadSource.body?.code === 'bad_source',
+      `HTTP ${personBadSource.response.status}, code=${personBadSource.body?.code}`,
+    )
+    const personNoId = await getJson(`${api}/person?source=tmdb`)
+    check(
+      'person without id -> 400 empty_id',
+      personNoId.response.status === 400 && personNoId.body?.code === 'empty_id',
+      `HTTP ${personNoId.response.status}, code=${personNoId.body?.code}`,
+    )
+    const personBadId = await getJson(`${api}/person?source=tmdb&id=abc`)
+    check(
+      'person with a non-numeric id -> 400 bad_id',
+      personBadId.response.status === 400 && personBadId.body?.code === 'bad_id',
+      `HTTP ${personBadId.response.status}, code=${personBadId.body?.code}`,
+    )
+
+    // Offline normalizer: combined_credits become a de-duplicated, year-ordered
+    // filmography of contract result rows.
+    const personFixture = {
+      id: 525,
+      name: ' 克里斯托弗·诺兰 ',
+      profile_path: '/abc.jpg',
+      biography: ' 英国导演。 ',
+      birthday: '1970-07-30',
+      place_of_birth: 'London, England',
+      known_for_department: 'Directing',
+      combined_credits: {
+        cast: [
+          {
+            media_type: 'movie',
+            id: 157336,
+            title: '星际穿越',
+            release_date: '2014-11-05',
+            character: 'Himself',
+            poster_path: '/p.jpg',
+          },
+          { media_type: 'tv', id: 1399, name: '权力的游戏', first_air_date: '2011-04-17', episode_count: 3 },
+          { media_type: 'person', id: 1, name: 'not a title' },
+        ],
+        crew: [
+          { media_type: 'movie', id: 27205, title: '盗梦空间', job: 'Director', release_date: '2010-07-16' },
+          { media_type: 'movie', id: 157336, title: '星际穿越', job: 'Director' },
+        ],
+      },
+    }
+    const normalizedPerson = normalizeTmdbPerson(personFixture, '525')
+    check(
+      'normalizeTmdbPerson maps identity, profile and biography',
+      normalizedPerson?.id === '525' &&
+        normalizedPerson?.name === '克里斯托弗·诺兰' &&
+        normalizedPerson?.biography === '英国导演。' &&
+        normalizedPerson?.knownFor === 'Directing' &&
+        typeof normalizedPerson?.profile === 'string' &&
+        normalizedPerson.profile.startsWith('https://image.tmdb.org/t/p/w342/'),
+      `id=${normalizedPerson?.id}, name=${normalizedPerson?.name}`,
+    )
+    check(
+      'normalizeTmdbPerson builds a de-duplicated, newest-first filmography',
+      normalizedPerson?.filmography?.map((row) => row.id).join(',') === '157336,1399,27205' &&
+        normalizedPerson.filmography[0].creditType === 'cast' &&
+        normalizedPerson.filmography[1].episodeCount === 3 &&
+        normalizedPerson.filmography[2].creditType === 'crew' &&
+        normalizedPerson.filmography[2].role === 'Director',
+      JSON.stringify(normalizedPerson?.filmography?.map((row) => [row.id, row.creditType, row.role])),
+    )
+    const peopleDetail = normalizeTmdbMovieDetail({
+      id: 157336,
+      title: '星际穿越',
+      credits: {
+        cast: [{ id: 3894, name: '马修·麦康纳' }],
+        crew: [{ id: 525, job: 'Director', name: '克里斯托弗·诺兰' }],
+      },
+    }, '157336')
+    check(
+      'normalizeTmdbMovieDetail exposes credits.people for the person view (contract v1.27)',
+      JSON.stringify(peopleDetail?.credits?.people) ===
+        JSON.stringify([
+          { id: '525', name: '克里斯托弗·诺兰', role: 'director' },
+          { id: '3894', name: '马修·麦康纳', role: 'cast' },
+        ]) &&
+        peopleDetail?.credits?.directors?.join(',') === '克里斯托弗·诺兰' &&
+        peopleDetail?.credits?.cast?.join(',') === '马修·麦康纳',
+      JSON.stringify(peopleDetail?.credits?.people),
+    )
+
+    /* ---------------- /similar (contract v1.28) ---------------- */
+    const similarNoKey = await getJson(`${api}/similar?source=tmdb&id=157336`)
+    check(
+      'similar source=tmdb without a credential -> 200 ok:true, empty items, tmdb_key_missing',
+      similarNoKey.response.status === 200 &&
+        similarNoKey.body?.ok === true &&
+        similarNoKey.body?.source === 'tmdb' &&
+        similarNoKey.body?.kind === 'movie' &&
+        Array.isArray(similarNoKey.body?.items) &&
+        similarNoKey.body.items.length === 0 &&
+        similarNoKey.body?.errors?.[0]?.code === 'tmdb_key_missing',
+      `HTTP ${similarNoKey.response.status}, code=${similarNoKey.body?.errors?.[0]?.code}`,
+    )
+    const similarNoSource = await getJson(`${api}/similar?id=157336`)
+    check(
+      'similar without source -> 400 bad_source',
+      similarNoSource.response.status === 400 && similarNoSource.body?.code === 'bad_source',
+      `HTTP ${similarNoSource.response.status}, code=${similarNoSource.body?.code}`,
+    )
+    const similarBadSource = await getJson(`${api}/similar?source=imdb&id=157336`)
+    check(
+      'similar with an unsupported source -> 400 bad_source',
+      similarBadSource.response.status === 400 && similarBadSource.body?.code === 'bad_source',
+      `HTTP ${similarBadSource.response.status}, code=${similarBadSource.body?.code}`,
+    )
+    const similarNoId = await getJson(`${api}/similar?source=douban`)
+    check(
+      'similar without id -> 400 empty_id',
+      similarNoId.response.status === 400 && similarNoId.body?.code === 'empty_id',
+      `HTTP ${similarNoId.response.status}, code=${similarNoId.body?.code}`,
+    )
+    const similarBadId = await getJson(`${api}/similar?source=douban&id=abc`)
+    check(
+      'similar with a non-numeric id -> 400 bad_id',
+      similarBadId.response.status === 400 && similarBadId.body?.code === 'bad_id',
+      `HTTP ${similarBadId.response.status}, code=${similarBadId.body?.code}`,
+    )
+    const similarBadKind = await getJson(`${api}/similar?source=douban&id=1889243&kind=person`)
+    check(
+      'similar with an unsupported kind -> 400 bad_kind',
+      similarBadKind.response.status === 400 && similarBadKind.body?.code === 'bad_kind',
+      `HTTP ${similarBadKind.response.status}, code=${similarBadKind.body?.code}`,
+    )
+
+    // Douban's per-title feed is keyless, so this is the live half of the route.
+    const doubanSimilar = await getJson(`${api}/similar?source=douban&id=1889243&limit=6`)
+    const doubanSimilarRows = Array.isArray(doubanSimilar.body?.items) ? doubanSimilar.body.items : []
+    check(
+      'GET /similar?source=douban&id=1889243 -> 200 with normalized recommendation rows',
+      doubanSimilar.response.status === 200 &&
+        doubanSimilar.body?.ok === true &&
+        doubanSimilar.body?.source === 'douban' &&
+        doubanSimilar.body?.kind === 'movie' &&
+        doubanSimilarRows.length > 0 &&
+        doubanSimilarRows.length <= 6 &&
+        doubanSimilarRows.every(isNormalizedResult) &&
+        doubanSimilarRows.every((row) => row.source === 'douban' && row.kind === 'movie'),
+      `HTTP ${doubanSimilar.response.status}, rows=${doubanSimilarRows.length}`,
+    )
+    check(
+      'Douban rows recover the release year from card_subtitle',
+      doubanSimilarRows.some((row) => Number.isInteger(row.year) && row.year >= 1900),
+      `years=${JSON.stringify(doubanSimilarRows.map((row) => row.year))}`,
+    )
+
+    // Offline normalizers: shared result rows, de-duplication and the cap.
+    const tmdbSimilarFixture = normalizeTmdbSimilar({
+      page: 1,
+      results: [
+        { id: 157336, title: '星际穿越', release_date: '2014-11-05', poster_path: '/p.jpg' },
+        { id: 1399, name: '权力的游戏', first_air_date: '2011-04-17' },
+        { id: 157336, title: '重复条目' },
+        { id: 1, media_type: 'person', name: '人物行' },
+      ],
+    }, 'movie', 2)
+    check(
+      'normalizeTmdbSimilar fills media_type, de-duplicates and caps',
+      tmdbSimilarFixture.length === 2 &&
+        tmdbSimilarFixture.every((row) => row.source === 'tmdb' && row.kind === 'movie') &&
+        tmdbSimilarFixture.map((row) => row.id).join(',') === '157336,1399',
+      JSON.stringify(tmdbSimilarFixture.map((row) => row.id)),
+    )
+    const doubanSimilarFixture = normalizeDoubanSimilar([
+      { id: '1889243', title: '星际穿越', type: 'movie', card_subtitle: '2014 / 美国 / 科幻' },
+      { id: '1889243', title: '重复条目', type: 'movie' },
+      { id: '35235320', title: '两京十五日', type: 'tv', card_subtitle: '2025 / 中国大陆 / 剧情' },
+    ], 'movie')
+    check(
+      'normalizeDoubanSimilar recovers years and de-duplicates ids',
+      doubanSimilarFixture.length === 2 &&
+        doubanSimilarFixture[0].year === 2014 &&
+        doubanSimilarFixture[1].year === 2025 &&
+        doubanSimilarFixture.every((row) => row.kind === 'movie'),
+      JSON.stringify(doubanSimilarFixture.map((row) => [row.id, row.year])),
     )
 
     /* ---------------- /chart collection:<id> (contract v1.14) ---------------- */
